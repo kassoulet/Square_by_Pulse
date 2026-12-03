@@ -17,10 +17,10 @@ export class RcScene {
   reset() {
     const i = this.i, m = R.m8; m.fill(0); let p = 0; for (const [a, b] of i.ranges) { m.set(i.data.subarray(p, p + b - a), a); p += b - a; }
     m.set(i.stack, i.esp); R.wr32(i.esp, 0x3ff50005); setRegs({eax: i.regs.eax | 0, ebx: i.regs.ebx | 0, ecx: i.regs.ecx | 0, edx: i.regs.edx | 0, esi: i.regs.esi | 0, edi: i.regs.edi | 0, ebp: i.regs.ebp | 0, esp: i.esp | 0});
-    R.S.sp = 8; R.f.fill(0); R.MS.q = i.mal || null; R.MS.i = 0; this.files = []; this.dac = [0, 0]; this.pal = new Uint8Array(768); this.screen = new Uint8Array(320 * 480); this.rows = 200; this.n = -1; this.done = false; this.ck = new Map(); this.base = null; this.hooks();
+    R.setPC53(i.pc === 53); R.S.sp = 8; R.f.fill(0); R.MS.q = i.mal || null; R.MS.i = 0; this.files = []; this.dac = [0, 0]; this.pal = new Uint8Array(768); this.screen = new Uint8Array(320 * 480); this.rows = 200; this.n = -1; this.done = false; this.ck = new Map(); this.base = null; this.hooks();
   }
   hooks() {
-    const H = R.H, i = this.i, T = i.ticks; R.S.active = this; H.TPF = 2;
+    const H = R.H, i = this.i, T = i.ticks; R.S.active = this; H.TPF = 2; R.setPC53(i.pc === 53);   // x87 precision control of the golden: pc 53 = the demo's real CW 0x127f, absent = old PC=24 assets
     H.pos = () => { const t = R.rd32(0x10ce4c); let lo = 0, hi = T.length; while (lo < hi) { const m = (lo + hi) >> 1; if (T[m] <= t) lo = m + 1; else hi = m; } R.wr32(0x10ce28, i.pos[Math.max(0, lo - 1)]); };
     H.n_open = a => { let n = ''; for (let c; (c = R.rd8(a++)); ) n += String.fromCharCode(c); this.files.push({d: this.file(n), p: 0}); return this.files.length; };
     H.slurp = a => { let n = ''; for (let c; (c = R.rd8(a++)); ) n += String.fromCharCode(c); return this.file(n); };

@@ -39,15 +39,25 @@ export const malloc=n=>{if(MS.q){let j=MS.i;while(j<MS.q.length&&MS.q[j][0]!==(n
 // transcendental natives (the guest ran under QEMU/Unicorn: its x87 sin/exp are the host libm's double functions)
 export const cos=x=>Math.cos(x);
 export const sin=x=>{let r=Math.sin(x);if(H.tlog)H.tlog('s',x,r);return r;}, exp=x=>{   // 0x3c4c2 = fmul log2e; frndint; fsub; f2xm1; fld1; fadd; fscale at 24-bit precision: the product and the +1 round to float32
-  if(x<=-709.7827128933839)return 0; const t=F(x*Math.LOG2E); let n=Math.round(t); if(Math.abs(t-Math.trunc(t))===0.5&&(n&1))n-=1;
+  if(x<=-709.7827128933839)return 0; if(P53){const t=mulL2E(x);let n=Math.round(t);if(Math.abs(t-Math.trunc(t))===0.5&&(n&1))n-=1;const r=(Math.pow(2,t-n)-1+1)*Math.pow(2,n);if(H.tlog)H.tlog('e',x,r);return r;}
+  const t=F(x*Math.LOG2E); let n=Math.round(t); if(Math.abs(t-Math.trunc(t))===0.5&&(n&1))n-=1;
   const r=F(Math.pow(2,F(t-n))-1+1)*Math.pow(2,n); if(H.tlog)H.tlog('e',x,r); return r;}, ln=x=>(Math.log(x)/Math.log(2))*Math.LN2;   // ln: fyl2x as Unicorn does it (host double log(x)/log(2)*ln2)
 // 0x3c354 = pow(st0=x, st1=y) of the Watcom runtime: integer y with 1<=|y|<2^240 uses square-and-multiply with every fmul rounded to float32 (24-bit precision control); otherwise exp(F(ln2*y) * log2|x|)
 export const pow=(x,y)=>{
   if(x===0)return 0;
   if(Number.isInteger(y)&&Math.abs(y)>=1&&Math.abs(y)<2**240){
-    let k=Math.abs(y),a=x; while(!(k&1)&&k>1){a=F(a*a);k=Math.floor(k/2);}   // squarings while the low bit is 0
-    k=Math.floor(k/2); let c=a, r=a; while(k){c=F(c*c); if(k&1)r=F(r*c); k=Math.floor(k/2);}
-    return y<0?F(1/r):r;
+    const G=P53?(v=>v):F;   // the fmuls round to the precision control (float32 at PC=24, double at PC=53)
+    let k=Math.abs(y),a=x; while(!(k&1)&&k>1){a=G(a*a);k=Math.floor(k/2);}   // squarings while the low bit is 0
+    k=Math.floor(k/2); let c=a, r=a; while(k){c=G(c*c); if(k&1)r=G(r*c); k=Math.floor(k/2);}
+    return y<0?G(1/r):r;
   }
-  return exp((Math.log(Math.abs(x))/Math.log(2))*F(Math.LN2*y));
+  return exp((Math.log(Math.abs(x))/Math.log(2))*(P53?mulLN2(y):F(Math.LN2*y)));
 };
+
+// PC=53 helpers. sqrtp: fsqrt (and the sqrt native) rounded to the precision control.  mulL2E/mulLN2: x times the x87's 64-bit fldl2e / fldln2 constant, rounded once to a double
+// (Math.LOG2E*x would round the constant first).  Exact via BigInt: |x| = m*2^e, constant = C*2^-63, product rounded to 53 bits, nearest-even.
+export const sqrtp=x=>P53?Math.sqrt(x):F(Math.sqrt(x));
+const L2E=0xB8AA3B295C17F0BCn, LN2C=0xB17217F7D1CF79ACn;   // fldl2e: 1.0111000101010100011101100101001010111000001011111110000101111 (64 bits, rounded to nearest), fldln2 likewise (2^-1 scale)
+const mulC=(x,C,sc)=>{if(x===0||!isFinite(x))return x*Number(C)*2**sc;const s=x<0?-1:1;let a=Math.abs(x),e=0;while(a<2**52){a*=2;e--;}while(a>=2**53){a/=2;e++;}
+ let p=BigInt(a)*C,ex=e+sc;const nb=p.toString(2).length,sh=BigInt(nb-53);let q=p>>sh;const rem=p-(q<<sh),half=1n<<(sh-1n);if(rem>half||(rem===half&&(q&1n)))q+=1n;return s*Number(q)*2**(ex+Number(sh));};
+const mulL2E=x=>mulC(x,L2E,-63), mulLN2=x=>mulC(x,LN2C,-64);

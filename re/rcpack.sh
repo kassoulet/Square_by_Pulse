@@ -17,6 +17,8 @@ mk="const MK=(a,n)=>{for(let q=a>>>12;q<=(a+n-1)>>>12;q++)R.RP[q]=1};"
 s=s.replace("function BLEND(d, s, a, c) { const m = R.m8,","function BLEND(d, s, a, c) { "+mk+" MK(s,0x4b000);MK(R.rd32(0x10ce80)&0xffff0000,65536);MK(d,0x4b000); const m = R.m8,",1)
 s=s.replace("const m = R.m8, A0 = R.rd32(sp),",mk+" const m = R.m8, A0 = R.rd32(sp),",1)
 s=s.replace("{const m=R.m8","{const m=R.PX")
+s=s.replace("function BOX5(d, s) { const m = R.m8;","function BOX5(d, s) { "+mk+" MK(s-320,64000+644); const m = R.m8;",1)
+s=s.replace("const m = R.m8, rd = R.rd32, hi = tex & 0xffff0000,",mk+" MK(tex&0xffff0000,65536); const m = R.m8, rd = R.rd32, hi = tex & 0xffff0000,",1)
 s=s.replace("R.wr32(0x10652c, A0);","MK(R.rd32(sp+12),Math.min(R.rd32(sp+4)*R.rd32(sp+8),0x100000));MK(0x1062b8,256);R.wr32(0x10652c, A0);",1)
 open(p,'w').write(s)
 P

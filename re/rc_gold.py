@@ -23,5 +23,19 @@ if os.environ.get('PRE'):   # PRE=hex addr: also dump the 64000-byte buffer in E
     def prehook(*a):
         esp=E.ireg('ESP'); open('%s/pre%04d.bin'%(out,pc[0]),'wb').write(bytes(E.mu.mem_read(E.ireg('EAX'),64000))); pre.append([E.u32(esp+4+4*i) for i in range(4)]); pc[0]+=1; json.dump(pre,open(out+'/pre.json','w'))
     E.mu.hook_add(UC_HOOK_CODE,prehook,begin=PA,end=PA)
-runpy.run_path(os.path.dirname(os.path.abspath(__file__))+'/harness.py')
+if os.environ.get('MAL'):   # MAL=1: also record the guest malloc results like re/rc_mal.py (out/mal.json), so one Unicorn run gives golden + malloc replay
+    import base64; seq=[]
+    def ment(uc,addr,sz,ud):
+        ret=E.u32(E.ireg('ESP')); size=E.ireg('EAX')&0xffffffff; seq.append([size,0,0,0]); idx=len(seq)-1
+        def r(uc2,a,s_,u):
+            q=seq[idx]; q[1]=E.ireg('EAX')&0xffffffff; q[2]=E.u32(q[1]-4) if q[1] else 0; q[3]=E.u32(q[1]-4+(q[2]&~1)) if q[1] else 0
+            if q[1]:
+                b=bytes(E.mu.mem_read(q[1],size)).rstrip(b'\0')
+                if b: q.append(base64.b64encode(b).decode())
+            E.mu.hook_del(h[0])
+        h=[E.mu.hook_add(UC_HOOK_CODE,r,begin=ret,end=ret)]
+    E.mu.hook_add(UC_HOOK_CODE,ment,begin=0x3b4bb,end=0x3b4bb)
+try: runpy.run_path(os.path.dirname(os.path.abspath(__file__))+'/harness.py')
+finally:
+    if os.environ.get('MAL'): json.dump(seq,open(out+'/mal.json','w'))
 json.dump(inp,open(out+'/inputs.json','w')); json.dump(dac,open(out+'/dac.json','w'))

@@ -41,3 +41,34 @@ function SPR(eax_, ebx_, ecx_, edx_, sp) {
   }
   R.wr32(0x106514, yy); R.wr32(0x10651c, 0);
 }
+// 0x2c1bb (pusha/popa): 5-point smoothing of a 320-wide byte plane, 64000 bytes: d[i] = (((s[i-1]+s[i+1])&255) + s[i-320] + s[i+320] + s[i]) >> 3
+// (the first add of each group has no adc, so its carry is lost as in the original); computed one dword at a time (reads, then the 4-byte store) like the asm
+function BOX5(d, s) { const m = R.m8; for (let k = 0; k < 64000; k += 4, s += 4, d += 4) { let v0, v1, v2, v3;
+  v0 = (((m[s - 1] + m[s + 1]) & 255) + m[s + 320] + m[s - 320] + m[s]) >> 3; v1 = (((m[s] + m[s + 2]) & 255) + m[s + 321] + m[s - 319] + m[s + 1]) >> 3;
+  v2 = (((m[s + 1] + m[s + 3]) & 255) + m[s + 322] + m[s - 318] + m[s + 2]) >> 3; v3 = (((m[s + 2] + m[s + 4]) & 255) + m[s + 323] + m[s - 317] + m[s + 3]) >> 3;
+  m[d] = v0; m[d + 1] = v1; m[d + 2] = v2; m[d + 3] = v3; } }
+// 0x2bb83 / 0x2bcfc (pusha/popa): grid texture mapper.  Vertex grid at 0x12a544 (12-byte vertices {u, v, ..}, RS bytes per grid row), NR x NC blocks of 8x8 pixels,
+// dst stride W; texel = tex[(tex & 0xffff0000) | u.hi8 << 8 | v.int8].  u/v are stepped per pixel with a 32-bit add whose carry ripples into the 8-bit v integer
+// (the asm's add edx,ebp / adc bl,cl pairs) and per row with the same trick (0x106e39/0x106e3d steps, 0x106e4a/0x106e4d carry bytes, written like the original).
+function TMAP(tex, dst, RS, NR, NC, W) {
+  const m = R.m8, rd = R.rd32, hi = tex & 0xffff0000, T = 4294967296; let esi = 0x12a544, edi = dst; R.wr32(0x106e31, tex);
+  for (let by = 0; by < NR; by++) { for (let bx = 0; bx < NC; bx++) {
+    const u0 = rd(esi), v0 = rd(esi + 4);
+    let a = (rd(esi + 12) - u0) | 0, d = (((rd(esi + RS + 12) - rd(esi + RS)) | 0) - a) | 0; a >>= 3; d >>= 6;
+    let ebp = a >>> 0, cl = (a >> 31) & 255, e39 = d >>> 0, e4a = (d >> 31) & 255;
+    let e3d = ((rd(esi + RS) - u0) | 0) >> 3; let e4d = (e3d >> 31) & 255; e3d >>>= 0;
+    let b = (rd(esi + 16) - v0) | 0, f = (((rd(esi + RS + 16) - rd(esi + RS + 4)) | 0) - b) | 0; b >>= 3; f >>= 6;
+    cl = (cl + ((b >> 8) & 255)) & 255; let s = ebp + ((b << 24) >>> 0); ebp = s % T; cl = (cl + (s >= T)) & 255;
+    e4a = (e4a + ((f >> 8) & 255)) & 255; s = e39 + ((f << 24) >>> 0); e39 = s % T; e4a = (e4a + (s >= T)) & 255;
+    const g = ((rd(esi + RS + 4) - v0) | 0) >> 3; e4d = (e4d + ((g >> 8) & 255)) & 255; s = e3d + ((g << 24) >>> 0); e3d = s % T; e4d = (e4d + (s >= T)) & 255;
+    R.wr32(0x106e39, e39 | 0); m[0x106e4a] = e4a; R.wr32(0x106e3d, e3d | 0); m[0x106e4d] = e4d;
+    let edx = (m[esi + 4] * 16777216 + 0x800000 + (u0 & 0xffff)), bl = m[esi + 5];
+    for (let r = 0; r < 8; r++) {
+      let E = edx, BL = bl, p = edi;
+      for (let k = 0; k < 8; k++) { m[p + k] = m[hi | ((E >>> 8) & 255) << 8 | BL]; E += ebp; const c = E >= T ? 1 : 0; if (c) E -= T; BL = (BL + cl + c) & 255; }
+      edx += e3d; let c = 0; if (edx >= T) { edx -= T; c = 1; } bl = (bl + e4d + c) & 255;
+      ebp += e39; c = 0; if (ebp >= T) { ebp -= T; c = 1; } cl = (cl + e4a + c) & 255; edi += W;
+    }
+    esi += 12; edi -= 8 * W - 8;
+  } esi += 12; edi += 8 * W - NC * 8; }
+}
