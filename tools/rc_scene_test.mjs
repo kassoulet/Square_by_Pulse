@@ -2,6 +2,7 @@
 import fs from 'fs'; import zlib from 'zlib'; import {RcScene, unpackInit} from '../web/js/rcscene.mjs'; import {pakOpen} from '../web/js/pak.js';
 const [initf, gd, N = 40] = process.argv.slice(2);
 RcScene.ext['zebou.lzw'] = new Uint8Array(fs.readFileSync(new URL('../web/assets/ZEBOU.LZW', import.meta.url)));
+RcScene.ext['people.lzw'] = new Uint8Array(fs.readFileSync(new URL('../web/assets/PEOPLE.LZW', import.meta.url)));   // host files next to the EXE (not in the PAK)
 const pak = pakOpen(new Uint8Array(fs.readFileSync(new URL('../web/assets/SQUARE.PAK', import.meta.url)))), S = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(initf)))), pak);
 const bad = n => { const g = fs.readFileSync(gd + '/f' + String(2 * n).padStart(4, '0') + '.bin'); let d = 0; for (let i = 0; i < g.length; i++) d += S.screen[i] !== g[i]; return d; };
 // DAC: replay the guest palette port writes (dac.json: [tag, port, value]; tag 2n = written by the scene code before present n, 2n+1 = the ISR ticks after it), so frame n shows tags <= 2n and compare with the palette the driver shows with frame n

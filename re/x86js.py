@@ -168,8 +168,10 @@ def gen(a):
         return '%s(edi,eax);edi=(edi+%d)|0;'%(wo,n)
     if m=='rep' and re.match(r'(movs|stos)',ops[0] if ops else ''):   # ponytail: direction flag assumed clear
         n=4 if 'DWORD' in ops[0] else 2 if ' WORD' in ' '+ops[0] else 1; ro,wo={4:('rd32','wr32'),2:('rd16','wr16'),1:('rd8','wr8')}[n]
-        if ops[0].startswith('movs'): return 'while(ecx!==0){%s(edi,%s(esi));esi=(esi+%d)|0;edi=(edi+%d)|0;ecx=(ecx-1)|0;}'%(wo,ro,n,n)
-        return 'while(ecx!==0){%s(edi,eax);edi=(edi+%d)|0;ecx=(ecx-1)|0;}'%(wo,n)
+        # fast paths (same result as the element loop): forward copy without harmful overlap = copyWithin; a fill whose bytes are all equal = m8.fill
+        if ops[0].startswith('movs'): return 'if(ecx!==0){const n_=(ecx>>>0)*%d,d_=edi>>>0,s_=esi>>>0;if(d_<=s_||d_>=s_+n_){R.m8.copyWithin(d_,s_,s_+n_);esi=(esi+n_)|0;edi=(edi+n_)|0;ecx=0;}else while(ecx!==0){%s(edi,%s(esi));esi=(esi+%d)|0;edi=(edi+%d)|0;ecx=(ecx-1)|0;}}'%(n,wo,ro,n,n)
+        fillok={1:'true',2:'((eax&255)*0x101)===(eax&0xffff)',4:'((eax&255)*0x1010101)===(eax>>>0)'}[n]
+        return 'if(ecx!==0){if(%s){const n_=(ecx>>>0)*%d;R.m8.fill(eax&255,edi>>>0,(edi>>>0)+n_);edi=(edi+n_)|0;ecx=0;}else while(ecx!==0){%s(edi,eax);edi=(edi+%d)|0;ecx=(ecx-1)|0;}}'%(fillok,n,wo,n)
     if m.startswith('set') and m[3:] in COND: d=opnd(ops[0]); return put(d,'(%s)?1:0'%COND[m[3:]])
     if m=='nop' or m=='xchg' and ops[0]==ops[1]: return ''
     if m=='jmp' and a in TBL: d=opnd(ops[0]); return 'pc=%s;continue;'%get(d)   # switch table jump
@@ -244,6 +246,28 @@ def live(a,depth=60):
         if m in FW: return False
         a=nxt.get(a)
     return True
+ALLF={'cf','of','zf','sf'}
+def live_flags(a,depth=60):
+    """per-flag liveness: the set of flags the instruction at a sets that may be read before being overwritten (conservative)"""
+    a=nxt.get(a); need=set(); alive=set(ALLF)   # alive = flags not yet overwritten on this path
+    while depth>0 and a in ins and alive:
+        m=ins[a][1]; depth-=1
+        if m.startswith('j') and m[1:] in COND: need|=set(re.findall(r'cf|of|zf|sf',COND[m[1:]]))&alive; return need|alive   # other path: conservative
+        if m in('adc','sbb','rcr','rcl'): need|={'cf'}&alive
+        elif m in FR or m.startswith('set') or m.startswith('cmov'): return need|alive
+        if m=='jmp': a=num(ins[a][2].split()[0]); continue
+        if m in('ret','call'): return need
+        if m in FW or m in('adc','sbb'): return need
+        if m in('inc','dec'): alive-={'zf','sf','of'}
+        if m in('rcr','rcl'): alive-={'cf'}
+        a=nxt.get(a)
+    return need|alive if (depth<=0 or a not in ins) else need
+def strip_some(code,dead):
+    if re.search(r'(?:cf|of|zf|sf)=(?:cf|of|zf|sf)=',code): return code   # chained assignment (imul/mul): keep as is
+    for fl in dead: code=re.sub(r'(?<![A-Za-z_.])%s=[^;]*;'%fl,'',code)
+    for v in ('a_','b_'):
+        if not re.search(r'(?<![A-Za-z_])%s(?!=)'%v,code): code=re.sub(r'(?<![A-Za-z_])%s=[^;]*;'%v,'',code)
+    return code
 def strip(code):
     code=re.sub(r'(?<![A-Za-z_.])(?:cf|of|zf|sf)=[^;]*;','',code)
     for v in ('a_','b_'):   # operand temporaries only the flags used
@@ -298,7 +322,10 @@ def main():
             if a in NOROUND: assert 'fp_div(' in g; g=g.replace('fp_div(','fp_div_raw(')   # NOROUND=addr,..: guest fdiv whose result is not rounded to 24 bits (see NOTES 9c)
             g=PATCH.get(a,'')+g   # PATCHES='addr=js@@addr=js': JS run before the instruction at addr (hand-optimised loops)
             g=g.replace('@E@','0x%x'%e)
-            t='case %s:/*%s %s*/ %s'%(hex(a),ins[a][1],ins[a][2],g if (ins[a][1] not in FW|{'inc','dec','adc','sbb','imul'} or live(a)) else strip(g))
+            if ins[a][1] in FW|{'inc','dec','adc','sbb','imul'}:
+                if not live(a): g=strip(g)
+                elif os.environ.get('FLIVE','1')=='1' and ins[a][1]!='imul': g=strip_some(g,ALLF-live_flags(a))   # FLIVE=0 disables per-flag stripping
+            t='case %s:/*%s %s*/ %s'%(hex(a),ins[a][1],ins[a][2],g)
             if nxt[a] not in s and ins[a][1] not in('ret','jmp'): t+='pc=%s;continue;'%hex(nxt[a])
             CS.append((a,t))
         PIECE=int(os.environ.get('PIECE','100'))

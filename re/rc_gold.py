@@ -15,7 +15,7 @@ ROWS={0x1d0cf:200,0x1d1b5:240,0x1d231:480}   # present routines and their row co
 def present(*a):
     if n[0] in MEMAT: open('%s/mem%04d.bin'%(out,n[0]),'wb').write(bytes(E.mu.mem_read(0,0x8000000)))
     open('%s/f%04d.bin'%(out,n[0]),'wb').write(bytes(E.mu.mem_read(E.ireg('EAX'),320*ROWS[E.ireg('EIP')]))); n[0]+=1
-    json.dump(inp,open(out+'/inputs.json','w')); json.dump(dac,open(out+'/dac.json','w'))
+    if n[0]%200==0: json.dump(inp,open(out+'/inputs.json','w')); json.dump(dac,open(out+'/dac.json','w'))   # periodic (rewriting the growing DAC log at every present was quadratic); the final dump is below
 E.extra_out.append(lambda port,val: dac.append([n[0],port,val]))
 E.mu.hook_add(UC_HOOK_CODE,entry,begin=ENTRY,end=ENTRY); [E.mu.hook_add(UC_HOOK_CODE,poll,begin=c,end=c) for c in CALLRET]; [E.mu.hook_add(UC_HOOK_CODE,present,begin=a,end=a) for a in ROWS]
 if os.environ.get('PRE'):   # PRE=hex addr: also dump the 64000-byte buffer in EAX at that function's entry (pre%04d.bin) and the 4 stack args (pre.json)
@@ -38,4 +38,4 @@ if os.environ.get('MAL'):   # MAL=1: also record the guest malloc results like r
 try: runpy.run_path(os.path.dirname(os.path.abspath(__file__))+'/harness.py')
 finally:
     if os.environ.get('MAL'): json.dump(seq,open(out+'/mal.json','w'))
-json.dump(inp,open(out+'/inputs.json','w')); json.dump(dac,open(out+'/dac.json','w'))
+    json.dump(inp,open(out+'/inputs.json','w')); json.dump(dac,open(out+'/dac.json','w'))

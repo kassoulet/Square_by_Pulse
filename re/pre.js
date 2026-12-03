@@ -72,3 +72,18 @@ function TMAP(tex, dst, RS, NR, NC, W) {
     esi += 12; edi -= 8 * W - 8;
   } esi += 12; edi += 8 * W - NC * 8; }
 }
+// 0x38938: in-place 8x8 integer IDCT of 64 int32 at p (two fixed-point passes through a stack temp); the same arithmetic as web/js/dct.js idct() (golden-verified port). eax is dead after the call (0x38f3d reloads it).
+const IDT = new Int32Array(64), IDB = new Int32Array(64);
+function IDCT(p) { const b = IDB, t = IDT, imul = Math.imul; for (let i = 0; i < 64; i++) b[i] = R.rd32(p + 4 * i);
+  for (let pass = 0; pass < 2; pass++) { const s = pass ? t : b, d = pass ? b : t;
+    for (let it = 0; it < 8; it++) { const o = it * 8, x0 = s[o], x1 = s[o + 1], x2 = s[o + 2], x3 = s[o + 3], x4 = s[o + 4], x5 = s[o + 5], x6 = s[o + 6], x7 = s[o + 7];
+      let e = imul(x0 + x4 | 0, 0xb505), f = imul(x0 - x4 | 0, 0xb505);
+      const a = imul(x2, 0x61f8) - imul(x6, 0xec83) | 0, c = imul(x6, 0x61f8) + imul(x2, 0xec83) | 0;
+      const t128 = e + c | 0, x2n = f + a | 0, t12c = f - a | 0; e = e - c | 0;
+      const t130 = imul(x3 + x5 | 0, 0xb505) + 0x2000 >> 14, t134 = imul(x3 - x5 | 0, 0xb505) + 0x2000 >> 14;
+      const t108 = x1 << 2, e7 = x7 << 2, t138 = t108 + t130 | 0, t13c = t134 + e7 | 0, t140 = t108 - t130 | 0, e8 = e7 - t134 | 0;
+      const t144 = imul(t138, 0x3ec5) + imul(t13c, 0xc7c) | 0, t148 = imul(t138, 0xc7c) - imul(t13c, 0x3ec5) | 0;
+      const t14c = imul(t140, 0x238e) + imul(e8, 0x3537) | 0, e9 = imul(t140, 0x3537) - imul(e8, 0x238e) | 0;
+      d[it] = t128 + t144 + 0x10000 >> 17; d[8 + it] = x2n + e9 + 0x10000 >> 17; d[16 + it] = t12c + t14c + 0x10000 >> 17; d[24 + it] = t148 + e + 0x10000 >> 17;
+      d[32 + it] = e - t148 + 0x10000 >> 17; d[40 + it] = t12c - t14c + 0x10000 >> 17; d[48 + it] = x2n - e9 + 0x10000 >> 17; d[56 + it] = t128 - t144 + 0x10000 >> 17; } }
+  for (let i = 0; i < 64; i++) R.wr32(p + 4 * i, b[i]); }
