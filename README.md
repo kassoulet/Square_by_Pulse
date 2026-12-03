@@ -1,5 +1,7 @@
 # SQUARE (Pulse (pLsE), 1998) - reverse engineering + JavaScript port (work in progress)
 
+> **Work in progress:** the web player still runs a *mechanical translation* of the original machine code (static recompile, one JS line per x86 instruction), which is not a real port. A readable JavaScript port, effect by effect, is being written and will replace it; the recompile stays in `re/` only as a reference to diff the port against.
+
 "square" by Pulse, final version of the SERVO98 compo entry (code Statix = Alex Evans, Dune; gfx Haplo, Zeb; music Mario, Shad). DOS, PMODE/W 1.22 + Watcom C + MIDAS 0.7.b1, mode 13h / unchained VGA, FPU heavy.
 Originals (`SQUARE.EXE`, `SQUARE.PAK`, `*.LZW`, `SQUADEMO.XM`, NFO) are untouched next to the port and git-ignored.
 
