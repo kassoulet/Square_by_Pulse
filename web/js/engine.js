@@ -16,6 +16,19 @@ export function rint(x) { const r = Math.round(x); return (r - x === 0.5 && (r &
 export const sqrt = x => (x >= 0 ? Math.sqrt(x) : 0);
 export const log = x => (x > 0 ? Math.log(x) : (x === 0 || x < 0) ? -Infinity : NaN);
 export const exp = x => (x !== x ? 0 : Math.exp(x));
+// pow() of the Watcom runtime: an integer exponent is done by square-and-multiply (each product rounded to a double, like the x87 at 53 bits);
+// other exponents go through exp(y * log2|x| * ln2) (the x87 sequence differs from Math.pow by rounding only)
+export function pow(x, y) {
+  if (x === 0) return 0;
+  if (Number.isInteger(y) && Math.abs(y) >= 1 && Math.abs(y) < 2 ** 240) {
+    let k = Math.abs(y), a = x; while (!(k & 1) && k > 1) { a = a * a; k = Math.floor(k / 2); }
+    k = Math.floor(k / 2); let c = a, r = a; while (k) { c = c * c; if (k & 1) r = r * c; k = Math.floor(k / 2); }
+    return y < 0 ? 1 / r : r;
+  }
+  return Math.exp(Math.log2(Math.abs(x)) * (y * Math.LN2));
+}
+// the byte table at 0x1062b8 (initialised data of the EXE): min(i, 127), followed by zeros
+export const SAT127 = new Uint8Array(512); for (let i = 0; i < 256; i++) SAT127[i] = Math.min(i, 127);
 
 export const W = 320;               // every frame buffer is 320 bytes wide
 export const FB = 0xa00;            // frame buffers start with 8 guard rows
@@ -62,6 +75,12 @@ export class Engine {
   tex(k) { return this.mem.subarray(k * SEG, (k + 1) * SEG); }
   get lut() { return this.mem.subarray(8 * SEG); }
   file(name) { name = name.toLowerCase(); return this.K.files[name] || this.K.pak.get(name); }
+  // 0x31cd4: load a raw picture: ncol palette entries into palA from entry first, then w*h pixels into dst, each shifted right by shift and plus first
+  loadRaw(name, dst, w, h, ncol, first = 0, shift = 0) {
+    const f = this.file(name); this.palA.set(f.subarray(0, 3 * ncol), 3 * first); dst.set(f.subarray(3 * ncol, 3 * ncol + w * h));
+    if (shift) for (let i = 0; i < w * h; i++) dst[i] >>= shift;
+    if (first) for (let i = 0; i < w * h; i++) dst[i] = (dst[i] + first) & 255;
+  }
 
   // song position (order*64+row) at a tick: MIDASgetPlayStatus as the reference harness answers it
   songPos(tick) {

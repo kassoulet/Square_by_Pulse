@@ -28,7 +28,7 @@ for (; n < +N; n++) {
   const g = gold(n); if (!g) { console.log('no golden frame', n); break; }
   const d = diff(n, g); if (d) { bad++; if (bad <= 5 || process.env.ALL) console.log('frame', n, 'differing pixels', d);
     if (d && process.env.V && bad === 1) { const L = []; for (let i = 0; i < g.length && L.length < 40; i++) if (E.screen[i] !== g[i]) L.push([i % 320, i / 320 | 0, E.screen[i], g[i]].join(':')); console.log(L.join(' ')); } }
-  const P = goldPal(n); if (n >= 2) { let dp = 0; for (let i = 0; i < 768; i++) dp += E.palShown[i] !== P[i]; if (dp) { badPal++; if (badPal <= 3) console.log('frame', n, 'palette entries differ', dp); } }
+  const P = goldPal(n); if (n >= 2) { let dp = 0; for (let i = 0; i < 768; i++) dp += E.palShown[i] !== P[i]; if (dp) { badPal++; if (badPal <= 3) { console.log("frame", n, "palette entries differ", dp); if (process.env.V) { const L = []; for (let i = 0; i < 768 && L.length < 12; i++) if (E.palShown[i] !== P[i]) L.push(i + ":" + E.palShown[i] + "/" + P[i]); console.log(L.join(" ")); } } } }
   if (process.env.SEEK !== '0' && n % 97 === 50) frames.push([n, E.screen.slice()]);
 }
 // seek check: restore a checkpoint, replay to a recorded frame, compare
