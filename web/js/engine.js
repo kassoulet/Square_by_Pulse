@@ -29,6 +29,8 @@ export function pow(x, y) {
 }
 // the byte table at 0x1062b8 (initialised data of the EXE): min(i, 127), followed by zeros
 export const SAT127 = new Uint8Array(512); for (let i = 0; i < 256; i++) SAT127[i] = Math.min(i, 127);
+// the 512-byte table just before it (0x1060b8): min(i, 255)
+export const SAT255 = new Uint8Array(512); for (let i = 0; i < 512; i++) SAT255[i] = Math.min(i, 255);
 
 export const W = 320;               // every frame buffer is 320 bytes wide
 export const FB = 0xa00;            // frame buffers start with 8 guard rows
@@ -75,6 +77,12 @@ export class Engine {
   tex(k) { return this.mem.subarray(k * SEG, (k + 1) * SEG); }
   get lut() { return this.mem.subarray(8 * SEG); }
   file(name) { name = name.toLowerCase(); return this.K.files[name] || this.K.pak.get(name); }
+  // 0x1d4b2: load a .fad colour table (64 rows of 256) into buffer 7 at row 16, then repeat its first row in rows 0..15 and its last row in rows 80..143
+  loadFad(name) {
+    const t = this.tex(7); t.set(this.file(name).subarray(0, 0x4000), 0x1000);
+    for (let r = 0; r < 16; r++) t.copyWithin(r * 256, 0x1000, 0x1100);
+    for (let r = 0; r < 64; r++) t.copyWithin(0x5000 + r * 256, 0x4f00, 0x5000);
+  }
   // 0x31cd4: load a raw picture: ncol palette entries into palA from entry first, then w*h pixels into dst, each shifted right by shift and plus first
   loadRaw(name, dst, w, h, ncol, first = 0, shift = 0) {
     const f = this.file(name); this.palA.set(f.subarray(0, 3 * ncol), 3 * first); dst.set(f.subarray(3 * ncol, 3 * ncol + w * h));

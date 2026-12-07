@@ -54,3 +54,22 @@ export function zoomBlur(buf, off, cx, cy, gain, k) {
     for (let y = y0; y >= 0 && y < 200; y += dir) for (let x = px; x < 320; x++) one(x, y);
   }
 }
+
+// 0x2c475 / 0x2c4c0: blend a 320x200 picture into dst through a 256x256 colour table T (a .fad table in buffer 7):
+// dst = T[((src >> 2) & mask) + row0][dst], mask 0x3f / row0 16 (0x2c475) or mask 0x1f / row0 48 (0x2c4c0)
+export function tableBlend(dst, doff, src, soff, T, mask, row0) {
+  for (let i = 0; i < 64000; i++) dst[doff + i] = T[((((src[soff + i] >> 2) & mask) + row0) << 8) | dst[doff + i]];
+}
+
+// 0x31c86: dst = SAT127[((dst >> 2) & 31) + src], computed four bytes at a time with one 32-bit add, so a byte's overflow carries into the next byte's sum
+export function glowAdd(dst, doff, src, soff, SAT) {
+  for (let i = 0; i < 64000; i += 4) {
+    let c = 0;
+    for (let k = 0; k < 4; k++) { const v = ((dst[doff + i + k] >> 2) & 31) + src[soff + i + k] + c; c = v >> 8; dst[doff + i + k] = SAT[v & 255]; }
+  }
+}
+
+// x86 'add dword [p], v' on a byte buffer (little endian, carries between the bytes, the last carry is lost)
+export function addDword(buf, p, v) {
+  let c = 0; for (let k = 0; k < 4; k++, v >>>= 8) { const s = buf[p + k] + (v & 255) + c; buf[p + k] = s & 255; c = s >> 8; }
+}
