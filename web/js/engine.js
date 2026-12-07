@@ -1,0 +1,135 @@
+// The demo "engine" of SQUARE (the code around 0x1c000 of the original): clock, song position, the 8-slot tick-callback registry,
+// the palette crossfade the 60 Hz timer interrupt runs, the frame flip, rand(), the start-up tables and the shared buffers.
+// Every scene module (js/scenes/*.js) works on one Engine object.
+//
+// Time model (the one the reference runs use): every flip is followed by two 60 Hz timer ticks, i.e. 30 frames per second.
+// The song position is order*64+row of the XM at time tick/60 (assets/xm_times.json).
+//
+// Floating point: the original sets the x87 to 53-bit precision, round to nearest (control word 0x127f), so its arithmetic is plain
+// JavaScript double arithmetic; stores to 32-bit floats round (f32 below) and every float->int conversion of the C code truncates (trunc).
+
+export const f32 = Math.fround, trunc = Math.trunc;
+// x87 fist/fistp with the default rounding mode: round to nearest, ties to even
+export function rint(x) { const r = Math.round(x); return (r - x === 0.5 && (r & 1)) ? r - 1 : r; }
+
+// Watcom libm wrappers: arguments out of the domain go through the math error handler, whose result is 0 for sqrt and exp(NaN), -inf for log(<=0)
+export const sqrt = x => (x >= 0 ? Math.sqrt(x) : 0);
+export const log = x => (x > 0 ? Math.log(x) : (x === 0 || x < 0) ? -Infinity : NaN);
+export const exp = x => (x !== x ? 0 : Math.exp(x));
+
+export const W = 320;               // every frame buffer is 320 bytes wide
+export const FB = 0xa00;            // frame buffers start with 8 guard rows
+const SEG = 0x10000;
+
+// tick callbacks (the registry of 0x1c9c5): name -> function(E).  Type 1 = run by the timer interrupt, type 0 = run by the scene's poll, once per elapsed tick
+export const CALLBACKS = {
+  // 0x260d5: move the crossfade weight toward its target and program the whole DAC with palA*(1-w) + palB*w (optionally inverted)
+  palfade(E) {
+    const F = E.fade;
+    if (!(F.force > 0) && F.cur === F.target) return;
+    F.force--;
+    if (F.cur < F.target) { const s = F.step + F.cur; F.cur = f32(s); if (s > F.target) F.cur = F.target; }   // the comparison uses the unrounded sum
+    else if (F.cur > F.target) { const s = F.cur - F.step; F.cur = f32(s); if (s < F.target) F.cur = F.target; }
+    const w = F.cur, w1 = f32(1 - w), A = E.palA, B = E.palB, D = E.dac;
+    for (let i = 0; i < 768; i++) {
+      let v = trunc(A[i] * w1 + B[i] * w); if (v < 0) v = 0; if (v > 63) v = 63;
+      D[i] = E.invert ? 63 - v : v;
+    }
+  },
+};
+
+export class Engine {
+  // xm: assets/xm_times.json; pak: js/pak.js pakOpen(SQUARE.PAK); files: other original files by lower-case name (people.lzw, zebou.lzw)
+  constructor(xm, pak, files = {}) {
+    this.K = { xm, times: xm.rows.map(r => r[2]), pak, files, tables: startupTables() };   // constant: not part of a checkpoint
+    this.tick = 0; this.lastTick = 0; this.pos = 0;
+    this.seed = this.K.tables.seed;
+    this.palA = new Uint8Array(768);   // 0x10ce88: the scene's palette
+    this.palB = new Uint8Array(768);   // 0x121390: the palette faded from
+    this.fade = { cur: 0, target: 0, step: 0, force: 0 };
+    this.invert = 0;                   // 0x121698: the DAC is written as 63-v
+    this.dac = new Uint8Array(768);    // what the VGA DAC holds (6-bit)
+    this.cbs = Array.from({ length: 8 }, () => [null, 0, 0]);   // [name, stamp, type]
+    this.cbCounter = 0;
+    // 0x10ce54..: nine 64 KB aligned buffers (textures; the 9th holds the multiply table), then the two frame buffers
+    this.mem = new Uint8Array(9 * SEG);
+    this.mem.set(this.K.tables.lut, 8 * SEG);
+    this.back = new Uint8Array(0x4c400);   // [0x10d188] - 0xa00: up to 480 rows + guard
+    this.back2 = new Uint8Array(0x10e00);  // [0x10d18c] - 0xa00
+    this.screen = new Uint8Array(W * 480); this.rows = 200; this.palShown = new Uint8Array(768);
+    this.scene = null;
+  }
+  tex(k) { return this.mem.subarray(k * SEG, (k + 1) * SEG); }
+  get lut() { return this.mem.subarray(8 * SEG); }
+  file(name) { name = name.toLowerCase(); return this.K.files[name] || this.K.pak.get(name); }
+
+  // song position (order*64+row) at a tick: MIDASgetPlayStatus as the reference harness answers it
+  songPos(tick) {
+    const T = this.K.times, t = tick / 60; let lo = 0, hi = T.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (T[m] <= t) lo = m + 1; else hi = m; }
+    const r = this.K.xm.rows[Math.max(0, lo - 1)]; return r[0] * 64 + r[1];
+  }
+  rand() { this.seed = (Math.imul(this.seed, 0x41c64e6d) + 0x3039) >>> 0; return (this.seed >>> 16) & 0x7fff; }
+
+  // 0x1ca79(0) -> 0x1cab2: read the song position, run the type-0 callbacks once per tick elapsed since the last poll, return that count
+  poll() {
+    this.pos = this.songPos(this.tick);
+    const dt = (this.tick - this.lastTick) | 0; this.lastTick = this.tick;
+    for (let n = dt; n > 0; n--) this.runCallbacks(0);
+    return dt;
+  }
+  runCallbacks(type) { for (const c of this.cbs) if (c[0] && c[2] === type) CALLBACKS[c[0]](this); }
+  // 0x1c9c5: put a callback in the first free (or same) slot, else replace the oldest; then call it once
+  addCallback(name, type) {
+    let i = this.cbs.findIndex(c => !c[0] || c[0] === name);
+    if (i < 0) { let best = 0x7fffffff; this.cbCounter++; for (let k = 0; k < 8; k++) if (best > this.cbs[k][1]) { best = this.cbs[k][1]; this.cbCounter = k; } i = this.cbCounter; }
+    this.cbs[i] = [name, this.lastTick, type]; CALLBACKS[name](this);
+  }
+  removeCallback(name) { for (let k = 0; k < 8; k++) if (this.cbs[k][0] === name) this.cbs[k] = [null, 0, this.cbs[k][2]]; }
+
+  // palette helpers of the engine.  All three end with fadeTo(n): fade over |n| ticks, from palB (n > 0) or toward palB (n < 0)
+  fadeTo(n) {
+    const F = this.fade;
+    if (n) { F.step = f32(1 / n); if (n > 0) { F.cur = 1; F.target = 0; } else { F.cur = 0; F.target = 1; } }
+    F.force = 1;
+  }
+  fadeFromColour(n, r, g, b) { const B = this.palB; for (let i = 0; i < 768; i += 3) { B[i] = r; B[i + 1] = g; B[i + 2] = b; } this.fadeTo(n); }   // 0x26220
+  fadeFromWhite(n) { this.fadeFromColour(n, 63, 63, 63); }          // 0x26298
+  fadeFromBlack(n) { this.fadeFromColour(n, 0, 0, 0); }             // 0x262af
+  fadeFromInverse(n) { for (let i = 0; i < 768; i++) this.palB[i] = this.palA[i] ^ 63; this.fadeTo(n); }   // 0x26408
+
+  // the flip (0x1d0cf / 0x1d1b5 / 0x1d231): the picture and the DAC as shown, then the two timer ticks until the next frame
+  present(buf, off, rows) {
+    this.rows = rows; this.screen.set(buf.subarray(off, off + W * rows)); this.palShown.set(this.dac);
+    for (let k = 0; k < 2; k++) { this.runCallbacks(1); this.tick++; }
+    this.frames = (this.frames || 0) + 1;
+  }
+
+  // checkpoint for seeking: every field except the constants (K)
+  save() { const o = {}; for (const k of Object.keys(this)) if (k !== 'K' && k !== 'scene') o[k] = structuredClone(this[k]); return o; }
+  restore(o) { for (const k of Object.keys(o)) this[k] = structuredClone(o[k]); }
+}
+
+// start-up tables (0x1c71e and the C start-up): the rand() state, the noise byte table (0x110be4) and the 64 KB multiply table (0x10ce80)
+function startupTables() {
+  // srand(0x678) is called by the start-up precalculation, which then draws 176337 numbers before the engine fills its two random tables
+  let seed = 0x678; const r = () => { seed = (Math.imul(seed, 0x41c64e6d) + 0x3039) >>> 0; return (seed >>> 16) & 0x7fff; };
+  for (let i = 0; i < 176337; i++) r();
+  const rnd4 = new Uint8Array(0x1010), noise = new Uint8Array(0x1010);
+  for (let i = 0; i < 0x1010; i++) rnd4[i] = (r() >> 2) & 3;
+  for (let i = 0; i < 0x1010; i++) noise[i] = (r() >> 2) & 0x7f;
+  const lut = new Uint8Array(SEG);   // lut[c*256+x] = min(255, c*x/128)
+  for (let c = 0; c < 256; c++) for (let x = 0; x < 256; x++) lut[c * 256 + x] = Math.min(255, (c * x) >> 7);
+  return { seed, rnd4, noise, lut };
+}
+
+// 0x1e27a: a smooth pseudo-random curve, three sines whose frequencies, phases and amplitudes come from the noise table at index e
+export function noise(E, e, t) {
+  const N = E.K.tables.noise; let amp = f32(0.005), freq = f32(0.001), acc = 0;
+  for (let k = 0; k < 3; k++, e += 3) {
+    const s = Math.sin((N[e] + 64) * freq * t + (N[e + 1] - 64));
+    acc = f32(s * ((N[e + 2] + 64) * amp) + acc);
+    amp = f32(amp * 0.5); freq = f32(freq * 2);
+  }
+  return acc;
+}
