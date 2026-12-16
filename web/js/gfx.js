@@ -73,3 +73,56 @@ export function glowAdd(dst, doff, src, soff, SAT) {
 export function addDword(buf, p, v) {
   let c = 0; for (let k = 0; k < 4; k++, v >>>= 8) { const s = buf[p + k] + (v & 255) + c; buf[p + k] = s & 255; c = s >> 8; }
 }
+
+// 0x2c25b: scaled sprite.  The tex (tw x th) is stretched onto the screen rectangle x0..x1, y0..y1 (clipped to 320x200) and added:
+// dst = SAT127[(ramp[texel] + dst) & 255], ramp[i] = brightness * i / 256 (8.8 accumulator, capped).  16.16 steps, column offsets precomputed.
+export function scaledSprite(dst, doff, x0, y0, x1, y1, tex, toff, tw, th, bright, SAT) {
+  const ramp = new Uint8Array(256); let a = 0;
+  for (let i = 0; i < 256; i++) { ramp[i] = (a >>> 8) & 255; a = (a + bright) >>> 0; if (a >= 0x8000) a = 0x7fff; }
+  if (x0 >= 320 || x1 <= 0 || y0 >= 200 || y1 <= 0) return;
+  let w = (x1 - x0) | 0, h = (y1 - y0) | 0; if (w <= 0 || h <= 0) return;
+  const dx = Math.floor((Math.imul(0x10000, tw) >>> 0) / (w >>> 0)), dy = Math.floor((Math.imul(0x10000, th) >>> 0) / (h >>> 0));
+  let xs = 0, ys = 0, X1 = x0 + w, Y1 = y0 + h;
+  if (x0 < 0) { xs = -Math.imul(x0, dx) | 0; x0 = 0; } if (X1 > 320) X1 = 320;
+  if (y0 < 0) { ys = -Math.imul(y0, dy) | 0; y0 = 0; } if (Y1 > 200) Y1 = 200;
+  w = X1 - x0; h = Y1 - y0; if (w <= 0 || h <= 0) return;
+  const col = new Int32Array(w); for (let i = 0, e = xs; i < w; i++) { col[i] = e >> 16; e = ((e & 0xffff) + dx) | 0; }
+  for (let r = 0, yy = ys, o = doff + x0 + y0 * 320; r < h; r++, o += 320) {
+    let t = toff + Math.imul(yy >>> 16, tw) | 0; yy = (yy + dy) | 0;
+    for (let i = 0; i < w; i++) { t = (t + col[i]) | 0; dst[o + i] = SAT[(ramp[tex[t]] + dst[o + i]) & 255]; }
+  }
+}
+
+// 0x26673: integral image of a 320-wide picture (32-bit sums of everything above and to the left, inclusive)
+export function integral(I, src, rows) {
+  for (let y = 0, k = 0; y < rows; y++) { let s = 0; for (let x = 0; x < 320; x++, k++) { s = (s + src[k]) | 0; I[k] = y ? (s + I[k - 320]) | 0 : s; } }
+}
+// 0x26493: box blur from an integral image: box of rx+r2x by ry+r2y around each pixel, scaled by gain/area through a 8192-entry table.
+// The borders keep the original's pointer arithmetic (the left border subtracts column 0, the right one stays on column 319).
+export function boxBlur(dst, I, rx, ry, r2x, r2y, gain, rows, fromTop) {
+  if (gain <= 0) { dst.fill(0, 0, rows * 320); return; }
+  let area = Math.imul(r2x + rx, r2y + ry), s = 0; while ((area >> s) > 32) s++;
+  const T = new Uint8Array(0x2000), step = ((gain << 8 << s) / area) | 0;
+  let acc = 0; if (fromTop) acc = (0x400000 - Math.imul((area << 6) >> s, step)) | 0;
+  for (let i = 0; i < 0x2000; i++) { if (acc < 0) acc = 0; if (acc > 0xffffff) acc = 0xffffff; T[i] = (acc >> 16) & 255; acc = (acc + step) | 0; }
+  for (let y = 0, o = 0; y < rows; y++) {
+    const top = Math.max(y - ry, 0) * 320, bot = Math.min(y + r2y, rows - 1) * 320;
+    let tl = top, bl = bot, tr = top + r2x, br = bot + r2x, x = 0;
+    const box = () => T[((I[tl] + I[br] - I[tr] - I[bl]) | 0) >> s];
+    for (; x < rx; x++, tr++, br++) dst[o++] = box();
+    for (; 0x13f - r2x > x; x++, tl++, bl++, tr++, br++) dst[o++] = box();
+    for (; x < 320; x++, tl++, bl++) dst[o++] = box();
+  }
+}
+
+// 0x2bac6: horizontal box blur of a byte picture, `width` taps centred on each pixel, then a brightness table (gain step per unit of sum);
+// rows x (4*quads) pixels, source stride sstride, destination stride dstride (set by self-modifying code, 0x2bb7d)
+export function rowBlur(dst, doff, src, soff, sstride, dstride, width, rows, quads, T, n, step) {
+  for (let i = 0, a = 0; i < n; i++) { T[i] = (a >> 16) & 255; a += step; if (a >= 0x1000000) a = 0xffffff; }
+  for (let r = 0; r < rows; r++) {
+    let p = soff + r * sstride - (width >> 1), sum = 0;
+    for (let k = 0; k < width; k++) sum = (sum + src[p + k]) & 0xffff;
+    let o = doff + r * dstride;
+    for (let k = 0; k < quads * 4; k++, p++) { dst[o + k] = T[sum]; sum = (sum + src[p + width] - src[p]) & 0xffff; }
+  }
+}

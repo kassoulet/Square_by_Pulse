@@ -4,6 +4,7 @@
 // a zooming texture grid is drawn into the trail too.
 import { f32, trunc, sqrt, noise, FB, W, SAT127, SAT255 } from '../engine.js';
 import { gridMap, tableBlend, glowAdd, addDword } from '../gfx.js';
+import { newGrid, zoomGrid, clampGrid } from '../grid.js';
 
 // normalise a 3-vector stored as float32 the way the C++ vector class does: length, 1/length, three products; zero length -> (1,0,0)
 function normalize(v) {
@@ -13,27 +14,11 @@ function normalize(v) {
 }
 const cross = (a, b) => [f32(a[1] * b[2] - a[2] * b[1]), f32(a[2] * b[0] - a[0] * b[2]), f32(a[0] * b[1] - a[1] * b[0])];
 
-// 0x33af2: regular grid of texture coordinates centred on the texture, scale 2048/zoom, third component (b << 8) + 0x1000
-export function zoomGrid(V, zoom, b) {
-  const s = f32(2048 / zoom);
-  for (let r = 0, k = 0; r < 26; r++) for (let c = 0; c < 41; c++, k += 3) {
-    V[k] = trunc((r + -12.5) * s + 32768); V[k + 1] = trunc((c - 20) * s + 32768); V[k + 2] = (b << 8) + 0x1000;
-  }
-}
-// 0x28e88: clamp the grid's coordinates to the box (x0,y0)-(x1,y1) of the texture (in texels)
-export function clampGrid(V, x0, y0, x1, y1) {
-  x0 <<= 8; y0 <<= 8; x1 <<= 8; y1 <<= 8;
-  for (let k = 0; k < 26 * 41 * 3; k += 3) {
-    if (x0 > V[k + 1]) V[k + 1] = x0; if (x1 < V[k + 1]) V[k + 1] = x1;
-    if (y0 > V[k]) V[k] = y0; if (y1 < V[k]) V[k] = y1;
-  }
-}
-
 export class Embers {
   static entry = 0x33b7e;
   constructor(E) {
     this.cam = [0, 0, -5]; this.fwd = [0, 0, 1]; this.up = [0, 1, 0]; this.right = [1, 0, 0];
-    this.t = 4; this.budget = 0; this.V = new Int32Array(26 * 41 * 3);
+    this.t = 4; this.budget = 0; this.V = newGrid();
     E.poll();
     this.trail = [1, 2];                       // buffers 1 and 2: the trail and its next version, swapped every frame
     E.tex(1).fill(0, 0, 64000); E.tex(2).fill(0, 0, 64000);
