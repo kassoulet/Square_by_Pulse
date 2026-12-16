@@ -42,8 +42,9 @@ const BACK2 = 0x4c408;               // offset of back2 from back in the frame m
 export const rnd = (E, x) => (E.rand() - 0x4000) * f32(x) * f32(6.103515625e-05);
 
 export const CALLBACKS = {
-  // 0x29a3b: the plasma scene's flicker level (0x121810), decaying by 0.8 per tick with random kicks; that scene never removes it, so it
-  // keeps drawing rand() numbers every tick in the scenes after it
+  // 0x29a3b: the opening scene's flicker level (0x121810), decaying by 0.8 per tick with random kicks; registered by part 1 of scene
+  // 0x29a81 and removed when it ends (0x2a03e).  The JUMP-capture goldens of 0x2edbd and 0x338a5 start from a snapshot taken during that
+  // part and so still carry it: their tests need it, the real demo does not run it there.
   plasmaFlicker(E) {
     E.flicker = f32(E.flicker * 0.8);
     if ((E.rand() & 255) < 5) E.flicker = f32(E.flicker + Math.abs(rnd(E, 0.5)));
