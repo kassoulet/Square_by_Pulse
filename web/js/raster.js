@@ -77,6 +77,19 @@ export function triSetup(p) {
   return area;
 }
 
+// 0x2b50d: the same for a quadrilateral p = [x0,y0, .. x3,y3] (front-facing test on its first three corners), then the flat fill in colour
+// c (0x2b595); nothing drawn when it faces away
+export function quadFill(dst, off, p, c) {
+  T.dxa = p[2] - p[0]; T.dyb = p[5] - p[3]; T.dya = p[3] - p[1]; T.dxb = p[4] - p[2];
+  const area = (Math.imul(T.dxa, T.dyb) - Math.imul(T.dya, T.dxb)) | 0;
+  if (area <= 0) return;
+  T.area = area; T.ymin = 200; T.ymax = 0;
+  edge(p[0], p[1], p[2], p[3]); edge(p[2], p[3], p[4], p[5]); edge(p[4], p[5], p[6], p[7]); edge(p[6], p[7], p[0], p[1]);
+  flatFill(dst, off, c);
+}
+// rows a caller filled in the edge table itself (the ball of molecule.js), for flatFill
+export function setRows(ymin, ymax) { T.ymin = ymin; T.ymax = ymax; }
+
 // 0x2b595 (the tail of 0x2b487 when it is given a buffer): flat fill of the triangle just set up, rows ymin..ymax-1, each from the left x to
 // the right x of the edge table (integer parts, unsigned), in colour c; false when the triangle covers no row (the original returns -1)
 export function flatFill(dst, off, c) {

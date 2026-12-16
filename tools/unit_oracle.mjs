@@ -151,5 +151,32 @@ process.exitCode = fails ? 1 : 0;
     R.m8.set(base); const p = callR(0x1e427, {}), P = MO.newRing(E); MO.ringShape(E, P, t); callR(0x1e32b, { eax: p }, [fbits(t)]);
     rep('ringShape 0x1e32b t=' + t, diff(P, molFrom(p)));
   }
+  // drawMol 0x1ea8f (bonds 0x1dcb6 + balls 0x1defb) on a transformed molecule, into back: far, near (atoms behind the camera, big balls), off to a side
+  const asPort = G => { const o = { ...G, af: new Float32Array(G.ai.buffer) }; return o; };
+  for (const [file, ptr] of [['c6h12o5.mol', 0x1013a5], ['caffeine.mol', 0x1013b6], ['ecstasy.mol', 0x1013c8]]) for (const [pos, args] of [
+    [[0.3, -1.25, 9.5], [0, 0, 0.25, 0.7, 0, 0]], [[0.3, -1.25, 9.5], [0xff, 0xfe, 0.1, 0.4, 0, 0]], [[1, 0.5, -0.8], [0xff, 0xfe, 0.1, 0.4, 0, 0]],
+    [[1, 0.5, -0.5], [0, 0, 0.25, 0.7, 0, 0]], [[-6, 3, 4], [0x12, 0x34, 0.25, 0.7, 13, -7]]]) {
+    R.m8.set(base); const p = callR(0x1e09c, { eax: ptr });
+    const M = [0.8, -0.6, 0, 0.36, 0.48, -0.8, 0.48, 0.64, 0.6].map(f32), cam = [0.1, 0.2, -3].map(f32), rows = [0.96, 0, -0.28, 0, 1, 0, 0.28, 0, 0.96].map(f32);
+    M.forEach((v, i) => dv().setFloat32(p + 0x28 + 4 * i, v, true)); pos.map(f32).forEach((v, i) => dv().setFloat32(p + 0x4c + 4 * i, v, true));
+    const C = 0x6300000; [...cam, ...rows].forEach((v, i) => dv().setFloat32(C + 4 * i, v, true));
+    callR(0x1e55b, { eax: p, edx: C }, [0]);
+    const m = R.m8.slice(0, 0x6400000), o = asPort(molFrom(p)), [lc, bc, w, sc, dx, dy] = args;
+    MO.drawMol(m, back, o, lc, bc, f32(w), f32(sc), dx, dy);
+    callR(0x1ea8f, { eax: p, edx: lc, ebx: bc }, [dy, dx, fbits(f32(sc)), fbits(f32(w))]);
+    let d = 0; for (let i = back - 0xa00; i < back + 64000 + 0xa00; i++) d += m[i] !== R.m8[i];
+    let lit = 0; for (let i = back; i < back + 64000; i++) lit += R.m8[i] !== base[i];
+    rep('drawMol 0x1ea8f (' + file + ' at ' + pos + ', colours ' + lc + '/' + bc + ', ' + lit + ' pixels changed)', d);
+  }
+  // motion: the scene's set-up values, two objects about to fall out (respawn), then the tick callback 0x1eb7f
+  { R.m8.set(base); const m = R.m8.slice(0, 0x6400000), E2 = engineFrom(m), S = MO.initMotion(E2);
+    S.pos[1] = f32(-19.99); S.speed[0] = f32(0.03); S.pos[3 * 7 + 1] = f32(-19.98); S.speed[7] = f32(0.031);
+    const put = (a, A) => A.forEach((v, i) => dv().setFloat32(a + 4 * i, v, true));
+    put(0x11ab4c, S.pos); put(0x11ac00, S.M); put(0x11ae1c, S.R); put(0x11b038, S.speed); dv().setUint32(0x1087a0, E2.seed, true);
+    for (let k = 0; k < 3; k++) { MO.motionTick(E2, S); callR(0x1eb7f, {}); }
+    const get = (a, n) => Float32Array.from({ length: n }, (_, i) => dv().getFloat32(a + 4 * i, true));
+    let d = 0; for (const [k, a] of [['pos', 0x11ab4c], ['M', 0x11ac00], ['R', 0x11ae1c], ['speed', 0x11b038]]) { const G = get(a, S[k].length); for (let i = 0; i < G.length; i++) if (!Object.is(G[i], S[k][i])) { d++; if (process.env.V && d < 6) console.log('    ' + k + ' #' + i + ' port ' + S[k][i] + ' original ' + G[i]); } }
+    d += E2.seed !== (R.rd32(0x1087a0) >>> 0);
+    rep('motionTick 0x1eb7f x3 (with 2 respawns)', d); }
   process.exitCode = fails ? 1 : 0;
 }

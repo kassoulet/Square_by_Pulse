@@ -145,6 +145,7 @@ export class Engine {
   fadeFromColour(n, r, g, b) { const B = this.palB; for (let i = 0; i < 768; i += 3) { B[i] = r; B[i + 1] = g; B[i + 2] = b; } this.fadeTo(n); }   // 0x26220
   fadeFromWhite(n) { this.fadeFromColour(n, 63, 63, 63); }          // 0x26298
   fadeFromBlack(n) { this.fadeFromColour(n, 0, 0, 0); }             // 0x262af
+  fadeFromGray(n) { const A = this.palA, B = this.palB; for (let i = 0; i < 768; i += 3) B[i] = B[i + 1] = B[i + 2] = trunc((30 * A[i] + 60 * A[i + 1] + 10 * A[i + 2]) / 100); this.fadeTo(n); }   // 0x26353
   fadeFromInverse(n) { for (let i = 0; i < 768; i++) this.palB[i] = this.palA[i] ^ 63; this.fadeTo(n); }   // 0x26408
 
   // the flip (0x1d0cf / 0x1d1b5 / 0x1d231): the picture and the DAC as shown, then the two timer ticks until the next frame
