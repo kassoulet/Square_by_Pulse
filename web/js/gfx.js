@@ -8,18 +8,19 @@ const P40 = 2 ** 40, P32 = 2 ** 32, P24 = 2 ** 24;
 // u and v are 8.8 fixed point; the texel is tex[(u>>8 & 255) << 8 | (v>>8 & 255)] (a 256x256 texture).
 // The asm keeps both coordinates in one 40-bit register X = v * 2^24 + 0x800000 + u (u in the low 24 bits with a bias, v in the top 16)
 // and adds both steps with one add/adc pair, so steps wrap modulo 2^40 exactly like that register; that is reproduced here with doubles.
-export function gridMap(tex, dst, off, V, rows, cols, stride = W) {
+// hs = log2 of the block height: 3 (8x8 blocks, 0x2bb83 / 0x2bcfc) or 4 (8x16 blocks, 0x2be75: 30 block rows = 480 lines)
+export function gridMap(tex, dst, off, V, rows, cols, stride = W, hs = 3) {
   const vr = 3 * (cols + 1), step40 = (du, dv) => { let s = du + (dv & 0xffff) * P24; s %= P40; return s < 0 ? s + P40 : s; };
   for (let by = 0; by < rows; by++) for (let bx = 0; bx < cols; bx++) {
     const a = 3 * (by * (cols + 1) + bx), b = a + 3, c = a + vr, d = c + 3;
     const du = (V[b] - V[a]) | 0, dv = (V[b + 1] - V[a + 1]) | 0;                   // along the top edge
     const ddu = ((V[d] - V[c]) | 0) - du | 0, ddv = ((V[d + 1] - V[c + 1]) | 0) - dv | 0;   // change of the row step from top to bottom
     let px = step40(du >> 3, dv >> 3);                                                   // per pixel
-    const pxStep = step40(ddu >> 6, ddv >> 6);                                           // added to px after each row
-    const row = step40(((V[c] - V[a]) | 0) >> 3, ((V[c + 1] - V[a + 1]) | 0) >> 3);     // per row, down the left edge
+    const pxStep = step40(ddu >> (3 + hs), ddv >> (3 + hs));                             // added to px after each row
+    const row = step40(((V[c] - V[a]) | 0) >> hs, ((V[c + 1] - V[a + 1]) | 0) >> hs);   // per row, down the left edge
     let X0 = (V[a + 1] & 0xffff) * P24 + 0x800000 + (V[a] & 0xffff);
-    let o = off + by * 8 * stride + bx * 8;
-    for (let y = 0; y < 8; y++, o += stride) {
+    let o = off + (by << hs) * stride + bx * 8;
+    for (let y = 0; y < 1 << hs; y++, o += stride) {
       let X = X0;
       for (let x = 0; x < 8; x++) {
         dst[o + x] = tex[(X & 0xff00) | (Math.floor(X / P32) & 255)];

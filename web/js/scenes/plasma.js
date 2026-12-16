@@ -1,9 +1,14 @@
 // Scene 0x29a81 (0:00 - 0:21): the opening.  Part 1 (until row 0x3c), shown at 320x480: the compo2.raw portrait, over which a sun flare
 // (sunflare.raw) pops up at a random place every 8 rows, grows and fades; the flares feed a 320x240 glow plane that a 4-tap blur smears
 // every frame; the plane, doubled to 480 rows with a random dither, lights the portrait through the multiply table, and the result is
-// crossfaded with the plain portrait by the flicker level.  Part 2 (from row 0x3c): not ported yet.
-import { f32, trunc, FB, SAT127, CALLBACKS } from '../engine.js';
-import { scaledSprite } from '../gfx.js';
+// crossfaded with the plain portrait by the flicker level.  Part 2 (from row 0x3c): the portrait comes into focus through a shrinking box
+// blur (its summed-area table), then (row 0x70) a plasma (plasma.raw through a sliding remap, mapped through a noise-warped grid) takes
+// its place; under both, the lower 128 rows show the sqre.raw "SQUARE" logo through a widening row blur and a smearing 7-tap glow,
+// turned into colours by the title.gst table.  At row 0x80 the scene ends on a white frame.
+import { f32, trunc, sqrt, FB, SAT127, SAT255, CALLBACKS } from '../engine.js';
+import { scaledSprite, summedArea, satBlur, rowBlur, gridMap, } from '../gfx.js';
+import { waveGrid, COLS } from '../grid.js';
+import { exp } from '../x87math.js';
 
 const SEG = 0x10000, PIC = 1 * SEG;   // the portrait: 320x480 bytes from buffer 1 on (it spans buffers 1-3)
 
@@ -31,9 +36,78 @@ export class Plasma {
   step(E) {
     if (this.part === 1) {
       if (E.pos < 0x3c) return this.part1(E);
-      E.removeCallback('plasmaFlicker'); this.part = 2;
+      E.removeCallback('plasmaFlicker'); this.part = 2; this.setup2(E);
     }
-    return false;   // part 2: not ported yet
+    if (this.part === 2) {
+      if (this.phase < 2) return this.part2(E);
+      // 0x29a18: palette all white, shown at once; mode 13h; a white frame
+      E.palA.fill(0xff); Object.assign(E.fade, { target: 0, cur: 0, force: 1 }); CALLBACKS.palfade(E);
+      E.back.fill(0xff, FB, FB + 0xfa00); E.present(E.back, FB, 200);
+      this.part = 3; return true;
+    }
+    return false;
+  }
+  setup2(E) {
+    const mem = E.mem, back = E.back;
+    this.glow = null;
+    this.sat = new Int32Array(0x96000 / 4); summedArea(this.sat, mem, PIC, 480);
+    for (let i = PIC; i < PIC + 0x25800; i++) mem[i] |= 0x80;
+    back.set(mem.subarray(PIC, PIC + 0x25800), FB);
+    // two 320x128 glow planes for the logo (used from their second row), the remap table (0x200 bytes; part 2b rewrites its first half),
+    // the row blur's ramp
+    this.plane = [new Uint8Array(0xa280), new Uint8Array(0xa280)];
+    this.tbl = new Uint8Array(0x200); for (let i = 0; i < 0x200; i++) this.tbl[i] = i > 0x100 ? i - 0x100 : 0;
+    this.ramp = new Uint8Array(0x4000);
+    this.grid = new Int32Array(3 * (COLS + 1) * 31);   // 0x12a544, 31 rows here
+    this.a = 0; this.q = 0; this.p = 0; this.phase = 0;
+    E.poll();
+  }
+  part2(E) {
+    const mem = E.mem, back = E.back, lut = 8 * SEG, tbl = this.tbl;
+    if (this.phase !== 0) {
+      // the plasma: plasma.raw (buffer 1) through a sliding, halving remap into buffer 0, mapped through the warped grid
+      const off = trunc(this.p * 15.2 + -256);
+      for (let i = 0; i < 256; i++) { let v = off + i; if (v < 0) v = 0; if (v > 255) v = 255; tbl[i] = v >> 1; }
+      const t0 = E.tex(0); for (let i = 0; i < 0x10000; i++) t0[i] = tbl[mem[PIC + i]];
+      waveGrid(E, this.grid, f32(this.a * 0.053), 31);
+      gridMap(t0, back, FB, this.grid, 30, COLS, 320, 4);
+      if (E.pos >= 0x80) this.phase = 2;
+    } else {
+      // the portrait coming into focus: blur radius e = 120 exp(-0.11 s^2) - 2, s = 6 - 0.002151 q^1.5
+      let s = f32(6 - sqrt(this.q) * this.q * 0.002151); if (0 > s) s = 0;
+      const ed = exp(-s * s * 0.11) * 120 + -2; let e = f32(ed); if (ed < 0.5) e = 0;
+      if (0 < e) {
+        const e2 = f32(e * 2);
+        satBlur(back, FB, this.sat, trunc(e + 1.5), trunc(1 + e2), trunc(e), trunc(e2), trunc(256 - e * 7), 480, 0);
+        for (let i = FB; i < FB + 0x25800; i++) back[i] |= 0x80;
+      } else back.set(mem.subarray(PIC, PIC + 0x25800), FB);
+      if (E.pos > 0x70) {
+        this.p = 0; this.phase = 1;
+        mem.set(E.file('plasma.raw').subarray(0, 0x10000), PIC);
+        E.poll();
+      }
+    }
+    // the logo: sqre.raw (buffer 4 + 0x2000, 320x128) row-blurred with a width that grows from 1 to 64 into buffer 5
+    let k = trunc(64 - this.a); if (k < 0) k = 0; if (k >= 0x40) k = 0x3f;
+    const f = f32(1 - k * 0.015625), n = k + 1;
+    const step = trunc(f32((0x10000 - 1000 * n) * f) / n);
+    const b5 = E.tex(5), SQ = 4 * SEG + 0x2000;
+    rowBlur(b5, 0, mem, SQ, 0x140, 0x140, n, 0x80, 0x50, this.ramp, 0x4000, step);
+    // glow: 7 taps (-2, -1, 0, +1, +2, up, down) / 8 plus the blurred logo, saturated
+    this.plane.reverse(); const [Q, P] = this.plane, G = 0x140;
+    for (let i = 0; i < 0xa000; i++) {
+      const j = G + i;
+      Q[j] = SAT255[((P[j - 2] + P[j + 2] + P[j - 320] + P[j - 1] + P[j] + P[j + 1] + P[j + 320]) >> 3) + b5[i]];
+    }
+    // rows 176..303: title.gst colour table [frame pixel][tbl[(glow >> 1) - logo]]
+    const T6 = E.tex(6), O = FB + 0xdc00;
+    for (let i = 0; i < 0xa000; i++) back[O + i] = T6[(back[O + i] << 8) + tbl[(Q[G + i] >> 1) - mem[SQ + i] + 0x100]];
+    E.present(back, FB, 480);
+    const dt = E.poll();
+    this.a = f32(this.a + dt * 0.22);
+    if (E.pos > 0x50) this.q = f32(this.q + dt * 0.32);
+    this.p = f32(this.p + dt * 0.3);
+    return true;
   }
   part1(E) {
     const back = E.back, mem = E.mem, lut = 8 * SEG, G = 0x140;   // lut: the multiply table (buffer 8), read through E.mem
