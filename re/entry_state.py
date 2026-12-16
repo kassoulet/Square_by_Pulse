@@ -18,7 +18,8 @@ cbs = [[CB.get(u32(0x111bfc + 4 * i), '%x' % u32(0x111bfc + 4 * i)) if u32(0x111
 pal = [int(v) >> 2 for row in st['pal'] for v in row]   # harness PAL = 8-bit expansion of the 6-bit DAC
 J = dict(tick=u32(0x10ce4c), lastTick=u32(0x10ce50), pos=i32(0x10ce28), seed=u32(0x1087a0), invert=i32(0x121698),
          fade=dict(cur=f32(0x121690), target=f32(0x121694), step=f32(0x10600c), force=i32(0x12169c)),
-         palA=list(rd(0x10ce88, 768)), palB=list(rd(0x121390, 768)), dac=pal, cbs=cbs, cbCounter=u32(0x10ce34), meshRuns=i32(0x1084dc), beatFlash=i32(0x131d40), blurX=i32(0x108514), blurY=i32(0x108518))
+         palA=list(rd(0x10ce88, 768)), palB=list(rd(0x121390, 768)), dac=pal, cbs=cbs, cbCounter=u32(0x10ce34), meshRuns=i32(0x1084dc), beatFlash=i32(0x131d40), blurX=i32(0x108514), blurY=i32(0x108518),
+         stripes=dict(init=i32(0x108358), pos=[i32(0x12a044+4*i) for i in range(32)], target=[i32(0x12a0c4+4*i) for i in range(32)], val=[i32(0x12a144+4*i) for i in range(32)], speed=[i32(0x12a1c4+4*i) for i in range(32)]))
 arena = u32(0x10ce54); back = u32(0x10d188) - 0xa00; back2 = u32(0x10d18c) - 0xa00
 J['addr'] = dict(arena=arena, back=back, back2=back2)
 json.dump(J, open(out + '.json', 'w'))

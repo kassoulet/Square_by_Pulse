@@ -65,7 +65,9 @@ export class Engine {
     this.invert = 0;                   // 0x121698: the DAC is written as 63-v
     this.meshRuns = -1;                // 0x1084dc: incremented by each brain scene call (initialised data: -1)
     this.beatFlash = 0;                // 0x131d40: brain scene edge-flash countdown (ticks)
-    this.blurX = 160; this.blurY = 100;   // 0x108514 / 0x108518: a centre the brain scene moves on every beat
+    this.blurX = 160; this.blurY = 100;
+    // 0x108358 + 0x12a044..: the 32 wandering stripes of gfx.js stripes() (init flag from the data segment, set up on first use)
+    this.stripes = { init: 1, pos: new Int32Array(32), target: new Int32Array(32), val: new Int32Array(32), speed: new Int32Array(32) };   // 0x108514 / 0x108518: a centre the brain scene moves on every beat
     this.dac = new Uint8Array(768);    // what the VGA DAC holds (6-bit)
     this.cbs = Array.from({ length: 8 }, () => [null, 0, 0]);   // [name, stamp, type]
     this.cbCounter = 0;

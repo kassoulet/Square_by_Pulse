@@ -1,5 +1,5 @@
 // Drawing routines shared by several scenes.
-import { W, rint, trunc } from './engine.js';
+import { W, rint, trunc, f32 } from './engine.js';
 
 const P40 = 2 ** 40, P32 = 2 ** 32, P24 = 2 ** 24;
 
@@ -125,4 +125,92 @@ export function rowBlur(dst, doff, src, soff, sstride, dstride, width, rows, qua
     let o = doff + r * dstride;
     for (let k = 0; k < quads * 4; k++, p++) { dst[o + k] = T[sum]; sum = (sum + src[p + width] - src[p]) & 0xffff; }
   }
+}
+
+// 0x2b6a6: 13-tap blur (a diamond: 2+3+3+3+2 taps over five rows) of rows 2..196 from src into dst, through the table DIV21 (sum / 21).
+// The window slides with a 16-bit running sum; each row writes 318 pixels starting at its column 0, and the taps it adds and drops are not
+// centred, exactly as the original's unrolled loop does it.
+export function blur13(dst, doff, src, soff, DIV21) {
+  const S = src, A = p => S[p - 638] + S[p - 317] + S[p + 3] + S[p + 323] + S[p + 642], B = p => S[p - 641] + S[p - 322] + S[p - 2] + S[p + 318] + S[p + 639];
+  for (let r = 0; r < 195; r++) {
+    let si = soff + 0x280 + r * W, di = doff + 0x280 + r * W;
+    let s = S[si - 640] + S[si - 639] + S[si - 320] + S[si - 319] + S[si - 318] + S[si] + S[si + 1] + S[si + 2] + S[si + 320] + S[si + 321] + S[si + 322] + S[si + 640] + S[si + 641];
+    dst[di++] = DIV21[s & 0xffff]; s += A(si); si++;
+    dst[di++] = DIV21[s & 0xffff]; s += A(si) - B(si); si++;
+    for (let k = 0; k < 2 * 157; k++) { dst[di++] = DIV21[s & 0xffff]; s += A(si) - B(si); si++; }
+    dst[di++] = DIV21[s & 0xffff]; s -= B(si); si++;
+    dst[di++] = DIV21[s & 0xffff];
+  }
+}
+
+// 0x1c8bb(a, b): the three 256-entry tables planeMix uses: k(i) = (1/(i+0.5) - 1/a)^2 * 20000b (a negative base scaled by 6 first), capped
+// at 255; t1 = 128-k (>= 0), t2 = k folded at 128, t3 = 128-t1-t2 (>= 0)
+export function planeTables(P, a, b) {
+  const ia = f32(1 / a), bb = f32(b * 20000);
+  for (let i = 0; i < 256; i++) {
+    let v = f32(1 / (i + 0.5) - ia); if (0 > v) v = f32(v * 6);
+    let k = trunc(v * v * bb); if (k > 255) k = 255;
+    const t1 = Math.max(0x80 - k, 0), t2 = k > 0x80 ? 0x100 - k : k, t3 = Math.max(0x80 - t2 - t1, 0);
+    P[0][i] = t1 & 255; P[1][i] = t2 & 255; P[2][i] = t3 & 255;
+  }
+}
+// 0x2b8e7: dst = M[p0][t1[src]] + M[p1][t2[src]] + M[p2][t3[src]] (8-bit sum) for rows 4..195, where p0..p2 are three planes 0xfa00 apart
+// (plane base pl), src picks the weights and M is the 64 KB multiply table
+export function planeMix(dst, doff, src, soff, pl, poff, P, M) {
+  for (let i = 0x500; i < 0x500 + 0xf000; i++) {
+    const a = src[soff + i];
+    dst[doff + i] = (M[(pl[poff + i] << 8) | P[0][a]] + M[(pl[poff + i + 0xfa00] << 8) | P[1][a]] + M[(pl[poff + i + 0x1f400] << 8) | P[2][a]]) & 255;
+  }
+}
+
+// 0x2c154: every row through the colour table T (a .fad in buffer 7): dst = T[(rnd4[k] + shade[row]) & 255][dst], k a running index into the
+// 2-bit random table (start `seed`, masked to 4096 every 4 pixels; the original does pixels 2,3 with entries k,k+1 and then pixels 0,1
+// with k+2,k+3); shade = one byte per row
+export function rowShade(dst, doff, shade, soff, seed, T, rnd4) {
+  let k = seed;
+  for (let y = 0, o = doff; y < 200; y++) {
+    const c = shade[soff + y];
+    for (let g = 0; g < 80; g++, o += 4) { k &= 0xfff; for (let j = 0; j < 4; j++) dst[o + j] = T[(((rnd4[k + ((j + 2) & 3)] + c) & 255) << 8) | dst[o + j]]; k += 4; }
+  }
+}
+
+// 0x2c02e: sparkles.  dst (a 320x200 buffer) is halved, then wherever src beats the noise table a soft 4x4 blob is added (dword adds of
+// 01 02 02 01 / 02 04 04 02 / 02 04 04 02 / 01 02 02 01, carries crossing bytes), each 4-pixel group is saturated (SAT) right after its
+// blobs; 79 groups per row (the last 4 columns are cleared), 196 rows; the noise index restarts from rand() every 8 rows
+export function sparkle(E, dst, doff, src, soff, seed, noiseT, SAT) {
+  for (let i = 0; i < 64000; i++) dst[doff + i] >>= 1;
+  let k = seed, o = doff, s = soff;
+  for (let row = 196; ; ) {
+    for (let g = 0; g < 79; g++, o += 4, s += 4) {
+      k &= 0xfff;
+      for (let j = 0; j < 4; j++) if (src[s + j] > noiseT[k + j]) {
+        addDword(dst, o + j, 0x01020201); addDword(dst, o + j + W, 0x02040402); addDword(dst, o + j + 2 * W, 0x02040402); addDword(dst, o + j + 3 * W, 0x01020201);
+      }
+      for (let j = 0; j < 4; j++) dst[o + j] = SAT[dst[o + j]];
+      k += 4;
+    }
+    dst.fill(0, o, o + 4); o += 4; s += 4;
+    if (--row === 0) break;
+    if ((row & 7) === 0) k = E.rand();
+  }
+}
+
+// 0x2c861: 32 vertical stripes that wander toward random targets (state in E.stripes: pos/target in quarter pixels, value, speed).
+// First call ever: random positions and targets, value b (odd stripes) or c (even), speed 2..5.  buf = null: move every stripe one step
+// (the timer callback 0x2c9b1 does this every tick); else fill 200 bytes of buf with base + (rand & 7) and add each stripe's value at pos/4.
+export function stripes(E, buf, off, base, b, c) {
+  const S = E.stripes, rp = () => (E.rand() & 255) * 4 - 80;
+  if (S.init) {
+    S.init = 0;
+    for (let i = 0; i < 32; i++) { S.pos[i] = rp(); S.target[i] = rp(); S.val[i] = (i & 1) ? b : c; S.speed[i] = (E.rand() & 3) + 2; }
+  }
+  if (!buf) {
+    for (let i = 0; i < 32; i++) {
+      if (S.pos[i] > S.target[i]) S.pos[i] -= S.speed[i]; else if (S.pos[i] < S.target[i]) S.pos[i] += S.speed[i];
+      if (Math.abs(S.target[i] - S.pos[i]) < 5) S.target[i] = rp();
+    }
+    return;
+  }
+  for (let i = 0; i < 200; i++) buf[off + i] = ((E.rand() & 7) + base) & 255;
+  for (let i = 0; i < 32; i++) { const p = S.pos[i]; if (p >= 0 && p < 0x320) buf[off + (p >> 2)] = (buf[off + (p >> 2)] + S.val[i]) & 255; }
 }
