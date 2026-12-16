@@ -30,6 +30,21 @@ The whole demo runs in the browser from the original's own code: every scene fun
 
 What the "exact" claim does not cover: (1) the time model is the harness's (2 ticks per flip), a real PC would flip at its own speed; (2) the goldens are Unicorn, whose `fsin`/`fcos`/`fyl2x`/`f2xm1` are the host's libm double functions (the JS uses V8's `Math.*`, which differs from glibc on rare arguments; no frame hit one); (3) the start of each scene is the emulator's memory at that point, the scenes before it are not replayed (seeking is exact because of that); (4) hardware and libc are replaced by hand-written natives (present, poll, PAK file reads, malloc with the guest's addresses replayed, sqrt/log/exp/pow wrappers including their error returns) and some hot loops by hand-written JS (listed in `WRITEUP-asm.md`), all checked by the same diffs.
 
+**Readable port (in progress, not yet in the player)**: `web/js/scenes/*.js` + the shared modules (`engine.js`, `gfx.js`, `raster.js`, `cubefield.js`, `path.js`, `vec.js`, `x87math.js`, ...), one module per scene, compared with the recompiled scenes (offline oracle) by `node tools/port_test.mjs SCENE G/entry G N` after `node tools/oracle_gold.mjs web/assets/rcXXX.bin.gz G N`; engine routines one by one against the original's code with `node tools/unit_oracle.mjs` (19 cases). Measured 2026-12-16 (frames / pixel-differing / palette-differing / seeks differing):
+
+| scene | port module | result |
+|---|---|---|
+| 0x2edbd | `wire.js` | 656 / 0 / 0 / 0 of 5 (with `POS=gold`, see below) |
+| 0x28f64 | `greets.js` | 722 / 0 / 0 / 0 of 5 |
+| 0x33b7e | `embers.js` | 328 / 0 / 0 / 0 of 3 |
+| 0x32a9a (0xb00) | `brain.js` | 242 / 0 / 0 / 0 of 2 |
+| 0x2f420 | `cubes.js` | 240 / 0 / 0 / 0 of 2 |
+| 0x338a5 | `dune.js` | 120 / 0 / 0 / 0 of 1 (with `POS=gold`) |
+| 0x32a9a (0xc0c) | `brain.js` | 133 / 0 / 0 / 0 of 1 |
+| 0x390ab | `people.js` | first 1500 frames / 0 / 0 / 0 of 5 |
+
+The assets of 0x2edbd and 0x338a5 are JUMP captures: the scene was started at tick 0 while the music player ran at its real place, and the song position it saw does not follow `web/assets/xm_times.json` exactly (it lags one row now and then). For these two the test feeds the port the original's own position at each flip (`POS=gold`, from `G/postrace.json`); without it dune shows 2 pixel-differing and 102 palette-differing frames and wire diverges once the position decides something. A full-run check of those two scenes needs a new Unicorn capture (not done). The other 7 scenes are not ported yet.
+
 **Speed**: some scenes still need more than the 33 ms a flip allows, and the picture then lags the music until the next scene starts. The session-15 speed work (per-flag liveness in the recompiler, natives for the texture mapper, span fills, smoothing and IDCT) roughly halved the time per flip: 0x305f7 went from 309 to 160 ms/flip, measured back to back with load average 20-45. The node driver test with load average 11-15 gives wall-clock ms per frame of: 0x29a81 24, 0x366f2 96, 0x305f7 37, 0x1faa1 41, 0x2edbd 63, 0x31f0a 20, 0x28f64 37, 0x243a9 45, 0x34674 26, 0x33b7e 29, 0x32a9a 44 / 51, 0x2f420 50, 0x338a5 21, 0x390ab 19. These figures include gunzip, the frame compare and the 5 seeks, so they are upper bounds, and none was measured on an idle machine or in a browser.
 
 Other verified parts (not used by the player any more): the PAK/LZW codec (`web/js/lzw.js`, 67 PAK entries + the two .LZW files equal the guest decode), the PEOPLE DCT frame decoder (`web/js/dct.js`, 117 frames). The earlier hand ports of the people scene (`people.js`, `blur.js`) were checked against goldens captured at 24-bit x87 precision (an emulator artefact, see notes); the player now uses the recompiled scene instead.

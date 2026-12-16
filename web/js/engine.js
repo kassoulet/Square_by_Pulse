@@ -35,9 +35,19 @@ export const SAT255 = new Uint8Array(512); for (let i = 0; i < 512; i++) SAT255[
 export const W = 320;               // every frame buffer is 320 bytes wide
 export const FB = 0xa00;            // frame buffers start with 8 guard rows
 const SEG = 0x10000;
+const BACK2 = 0x4c408;               // offset of back2 from back in the frame memory
 
 // tick callbacks (the registry of 0x1c9c5): name -> function(E); scene modules add their own (e.g. scenes/cubes.js 'stripes').  Type 1 = run by the timer interrupt, type 0 = run by the scene's poll, once per elapsed tick
+// 0x1e255: a random number in [-x, x) (rand() centred, scaled by x/16384)
+export const rnd = (E, x) => (E.rand() - 0x4000) * f32(x) * f32(6.103515625e-05);
+
 export const CALLBACKS = {
+  // 0x29a3b: the plasma scene's flicker level (0x121810), decaying by 0.8 per tick with random kicks; that scene never removes it, so it
+  // keeps drawing rand() numbers every tick in the scenes after it
+  plasmaFlicker(E) {
+    E.flicker = f32(E.flicker * 0.8);
+    if ((E.rand() & 255) < 5) E.flicker = f32(E.flicker + Math.abs(rnd(E, 0.5)));
+  },
   // 0x260d5: move the crossfade weight toward its target and program the whole DAC with palA*(1-w) + palB*w (optionally inverted)
   palfade(E) {
     const F = E.fade;
@@ -66,6 +76,7 @@ export class Engine {
     this.meshRuns = -1;                // 0x1084dc: incremented by each brain scene call (initialised data: -1)
     this.beatFlash = 0;                // 0x131d40: brain scene edge-flash countdown (ticks)
     this.blurX = 160; this.blurY = 100;
+    this.flicker = 0;                  // 0x121810: the plasma flicker level (CALLBACKS.plasmaFlicker)
     // 0x111c5c/0x111d5c/0x111e5c: the three weight tables of gfx.js planeMix (planeTables fills them; zero in the data segment)
     this.planes = [0, 1, 2].map(() => new Uint8Array(256));
     // 0x108358 + 0x12a044..: the 32 wandering stripes of gfx.js stripes() (init flag from the data segment, set up on first use)
@@ -76,11 +87,14 @@ export class Engine {
     // 0x10ce54..: nine 64 KB aligned buffers (textures; the 9th holds the multiply table), then the two frame buffers
     this.mem = new Uint8Array(9 * SEG);
     this.mem.set(this.K.tables.lut, 8 * SEG);
-    this.back = new Uint8Array(0x4c400);   // [0x10d188] - 0xa00: up to 480 rows + guard
-    this.back2 = new Uint8Array(0x10e00);  // [0x10d18c] - 0xa00
+    // [0x10d188] - 0xa00 (back: up to 480 rows + guard) and [0x10d18c] - 0xa00 (back2) are consecutive heap blocks (back2 starts 0x4c408
+    // after back, an 8-byte heap header between them): a fill that runs past back's last row lands in back2, as in the original
+    this.frameMem = new Uint8Array(BACK2 + 0x10e00);
     this.screen = new Uint8Array(W * 480); this.rows = 200; this.palShown = new Uint8Array(768);
     this.scene = null;
   }
+  get back() { return this.frameMem; }                      // back, and (past its 0x4c400 bytes) the heap header and back2
+  get back2() { return this.frameMem.subarray(BACK2); }
   tex(k) { return this.mem.subarray(k * SEG, (k + 1) * SEG); }
   get lut() { return this.mem.subarray(8 * SEG); }
   file(name) { name = name.toLowerCase(); return this.K.files[name] || this.K.pak.get(name); }
@@ -145,7 +159,7 @@ export class Engine {
 }
 
 // start-up tables (0x1c71e and the C start-up): the rand() state, the noise byte table (0x110be4) and the 64 KB multiply table (0x10ce80)
-function startupTables() {
+export function startupTables() {
   // srand(0x678) is called by the start-up precalculation, which then draws 176337 numbers before the engine fills its two random tables
   let seed = 0x678; const r = () => { seed = (Math.imul(seed, 0x41c64e6d) + 0x3039) >>> 0; return (seed >>> 16) & 0x7fff; };
   for (let i = 0; i < 176337; i++) r();

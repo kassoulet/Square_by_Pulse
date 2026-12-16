@@ -3,7 +3,7 @@
 // On every beat (32 rows) its edges flash as antialiased lines scaled out from the centre; the frame decays into a glow plane and is laid
 // over senseof.raw through the brain.fad colour table; the palette pulses with a sine and the beat.  From row 0xbe0 (second call) the
 // screen flashes white every 3 rows, fading, and from row 0xc04 fades from black.
-import { f32, trunc, noise, FB, W, SAT127 } from '../engine.js';
+import { f32, trunc, noise, rnd, FB, W, SAT127 } from '../engine.js';
 import { tableBlend, glowAdd } from '../gfx.js';
 import { triSetup, gouraud, clipLine } from '../raster.js';
 import { normalize, cross, dot } from '../vec.js';
@@ -33,8 +33,6 @@ function loadMesh(E, name) {
   return { nv, nf, ne, pos, nrm, face, edge };   // (the loader also stores a fixed-light shade per vertex; every frame overwrites it)
 }
 
-// 0x1e255: a random number in [-x, x) (rand() centred, scaled by x/16384)
-const rnd = (E, x) => (E.rand() - 0x4000) * f32(x) * f32(6.103515625e-05);
 
 export class Brain {
   static entry = 0x32a9a;

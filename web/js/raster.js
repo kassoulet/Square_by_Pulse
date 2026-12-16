@@ -1,17 +1,26 @@
 // Triangle and line rasterisers of the engine (integer, 16.16 fixed point), on the 320-wide frame buffer.
 //   triSetup 0x2b487 (edge scan 0x2ad39, flat fill 0x2b595), gouraud 0x2b2ab, line 0x2c9ce (clip) + 0x2b9cd (antialiased draw).
-import { trunc, W } from './engine.js';
+import { trunc, W, startupTables } from './engine.js';
 
 // 0x10dbd0: reciprocal table filled at start-up (0x1c823): RECIP[d] = trunc(65536 / d) for d = -1024..1024, 0 for d = 0
+// An edge longer than 1024 rows reads past the table's end, into the next start-up tables in memory: the 2-bit random bytes (0x10fbd4)
+// and then the noise bytes (0x110be4), four at a time as a little-endian dword.
+let TAIL = null;
 export function recip(d) {
-  if (d < -1024 || d > 1024) throw new Error('reciprocal table read out of range: ' + d);
-  return d === 0 ? 0 : trunc(65536 / d);
+  if (d >= -1024 && d <= 1024) return d === 0 ? 0 : trunc(65536 / d);
+  if (d > 1024) {
+    if (!TAIL) { const T = startupTables(); TAIL = new Uint8Array(0x2020); TAIL.set(T.rnd4, 0); TAIL.set(T.noise, 0x1010); }
+    const o = (d - 1025) * 4;
+    if (o + 4 <= TAIL.length) return TAIL[o] | (TAIL[o + 1] << 8) | (TAIL[o + 2] << 16) | (TAIL[o + 3] << 24);
+  }
+  throw new Error('reciprocal table read out of range: ' + d);
 }
 
 // 0x10d190: edge table, per row the left and right x (16.16).  The scan clips the rows it writes to 0..199 but keeps the unclipped last row as
 // ymax, so a fill can read rows past 199: there the original reads the next tables in memory, the squares i*i (0x10d7d0, 256 entries) and then
 // the reciprocal table (0x10dbd0, d = -1024..1024).  Rows 200..327 read x = 0..0 there (nothing drawn); rows past the reciprocal table throw.
 const EDGE = new Int32Array(400);
+export const edgeTable = EDGE;   // (read by tools that compare it with the original's 0x10d190)
 function edgeAt(r, side) {
   if (r < 200) return EDGE[2 * r + side];
   const k = 2 * (r - 200) + side;
@@ -36,7 +45,26 @@ function edge(xa, ya, xb, yb) {
   if (yend - 200 > 0) { n -= yend - 200; if (n <= 0) return; }
   if (yend > T.ymax) T.ymax = yend;
   if (ya < T.ymin) T.ymin = ya;
-  for (let r = ya; n > 0; n--, r++, x = (x + slope) | 0) EDGE[2 * r + side] = x <= 0 ? 0 : x >= 0x1400000 ? 0x1400000 : x;
+  // the clamp is a little state machine, not a per-row test: a rising edge (slope > 0) writes 0 until x becomes positive, then x until
+  // it reaches 320<<16, then 320<<16 to the end; a falling edge the mirror image.  Only an edge whose slope wraps around 32 bits (the
+  // reciprocal of a > 1024-row edge read past its table) tells the two apart.
+  const XMAX = 0x1400000; let r = ya, state;
+  const put = v => { EDGE[2 * r + side] = v; r++; };
+  if (slope > 0) {
+    state = x > 0 ? 'in' : 'low';
+    while (n > 0) {
+      if (state === 'low') { put(0); const t = x + slope; x = t | 0; if (t > 0) state = 'in'; n--; }   // jg on the add: its true sum
+      else if (state === 'in') { if (x >= XMAX) { state = 'high'; continue; } put(x); x = (x + slope) | 0; n--; }
+      else { put(XMAX); n--; }
+    }
+  } else {
+    state = x >= XMAX ? 'high' : 'in';
+    while (n > 0) {
+      if (state === 'high') { put(XMAX); x = (x + slope) | 0; if (x < XMAX) state = 'in'; n--; }
+      else if (state === 'in') { if (x <= 0) { state = 'low'; continue; } put(x); x = (x + slope) | 0; n--; }
+      else { put(0); n--; }
+    }
+  }
 }
 
 // 0x2b487: set up a triangle p = [x0,y0, x1,y1, x2,y2]; returns twice its signed area (> 0 = front facing, edges scanned)
@@ -55,7 +83,10 @@ export function flatFill(dst, off, c) {
   if (T.ymax - T.ymin <= 0) return false;
   for (let r = T.ymin; r < T.ymax; r++) {
     const x0 = edgeAt(r, 0) >>> 16, n = ((edgeAt(r, 1) >>> 16) - x0) | 0;
-    if (n > 0) dst.fill(c & 255, off + r * 320 + x0, off + r * 320 + x0 + n);
+    if (n > 0) {
+      if (off + r * 320 + x0 + n > dst.length) throw new Error('flatFill: row ' + r + ' past the end of the frame memory');
+      dst.fill(c & 255, off + r * 320 + x0, off + r * 320 + x0 + n);
+    }
   }
   return true;
 }

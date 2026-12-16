@@ -214,3 +214,37 @@ export function stripes(E, buf, off, base, b, c) {
   for (let i = 0; i < 200; i++) buf[off + i] = ((E.rand() & 7) + base) & 255;
   for (let i = 0; i < 32; i++) { const p = S.pos[i]; if (p >= 0 && p < 0x320) buf[off + (p >> 2)] = (buf[off + (p >> 2)] + S.val[i]) & 255; }
 }
+
+// 0x26673: summed-area table of a 320-wide byte picture (rows rows) into S (int32 per pixel): S[y][x] = sum of src over rows 0..y, columns 0..x
+export function summedArea(S, src, soff, rows) {
+  for (let y = 0, o = 0; y < rows; y++) {
+    let run = 0;
+    for (let x = 0; x < 320; x++, o++) { run = (run + src[soff + o]) | 0; S[o] = y ? (run + S[o - 320]) | 0 : run; }
+  }
+}
+
+// 0x26493: box blur through the summed-area table S into dst: per pixel the sum over rows (y-up, y+down] and columns (x-left, x+right]
+// (rows clamped to 0..rows-1, columns: the box shrinks at the edges), scaled by gain/area through a 0x2000-entry ramp (the sum shifted
+// right until area >> shift <= 32).  bias: the ramp starts at 0x400000 - area*64 >> shift * step instead of 0.  gain <= 0: dst cleared.
+// The ramp lives at 0x11f16c (rewritten by every call; kept here in R).
+const RAMP = new Uint8Array(0x2000);
+export function satBlur(dst, doff, S, left, up, right, down, gain, rows, bias) {
+  if (gain <= 0) { dst.fill(0, doff, doff + rows * 320); return; }
+  const area = Math.imul(right + left, down + up);
+  let shift = 0; while ((area >> shift) > 32) shift++;
+  const step = trunc(((gain << 8) << shift) / area) | 0;
+  let c = bias ? (0x400000 - Math.imul((area << 6) >> shift, step)) | 0 : 0;
+  for (let i = 0; i < 0x2000; i++, c = (c + step) | 0) { if (c < 0) c = 0; if (c > 0xffffff) c = 0xffffff; RAMP[i] = (c >> 16) & 255; }
+  for (let y = 0, o = doff; y < rows; y++) {
+    const A = Math.max(y - up, 0) * 320, B = Math.min(y + down, rows - 1) * 320;
+    const box = (l, r) => {
+      const i = (S[A + l] + S[B + r] - S[A + r] - S[B + l]) >> shift;
+      if (i < 0 || i >= 0x2000) throw new Error('satBlur: ramp index ' + i + ' outside the table');
+      return RAMP[i];
+    };
+    let x = 0, l = 0, r = right;   // the left edge waits at column 0 for `left` pixels, the right edge stops once it reaches column 319
+    for (; x < left; x++) dst[o++] = box(l, r++);
+    for (; x < 319 - right; x++) dst[o++] = box(l++, r++);
+    for (; x < 320; x++) dst[o++] = box(l++, r);
+  }
+}

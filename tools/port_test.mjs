@@ -20,6 +20,9 @@ const dg = JSON.parse(fs.readFileSync(gd + '/dac.json')); let gp = new Uint8Arra
 const goldPal = n => { for (; gi < dg.length && dg[gi][0] <= 2 * n; gi++) { const [, p, v] = dg[gi]; if (p === 968) gk = [v, 0]; else if (p === 969) { gp[gk[0] * 3 + gk[1]] = v; if (++gk[1] === 3) { gk[1] = 0; gk[0] = (gk[0] + 1) & 255; } } } return gp; };
 const diff = (n, g) => { let d = 0; for (let i = 0; i < g.length; i++) d += E.screen[i] !== g[i]; return d; };
 
+// POS=gold: song positions from the golden's trace (JUMP-capture goldens), the position at a tick being the last one recorded at or before it
+if (process.env.POS === 'gold') { const T = JSON.parse(fs.readFileSync(gd + '/postrace.json')), P = Object.getPrototypeOf(E), sp0 = P.songPos;
+  P.songPos = function (t) { let p = null; for (const [tk, ps] of T) { if (tk > t) break; p = ps; } return p ?? sp0.call(this, t); }; }   // on the prototype: checkpoints clone the engine's own fields
 const S = new Scene(E); E.scene = S;
 let n = 0, bad = 0, badPal = 0, ms = 0; const ck = new Map(), frames = [];
 for (; n < +N; n++) {
