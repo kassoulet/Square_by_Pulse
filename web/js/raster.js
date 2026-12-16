@@ -1,0 +1,122 @@
+// Triangle and line rasterisers of the engine (integer, 16.16 fixed point), on the 320-wide frame buffer.
+//   triSetup 0x2b487 (edge scan 0x2ad39), gouraud 0x2b2ab, line 0x2c9ce (clip) + 0x2b9cd (antialiased draw).
+import { trunc, W } from './engine.js';
+
+// 0x10dbd0: reciprocal table filled at start-up (0x1c823): RECIP[d] = trunc(65536 / d) for d = -1024..1024, 0 for d = 0
+export function recip(d) {
+  if (d < -1024 || d > 1024) throw new Error('reciprocal table read out of range: ' + d);
+  return d === 0 ? 0 : trunc(65536 / d);
+}
+
+// 0x10d190: edge table, per row the left and right x (16.16).  The scan clips the rows it writes to 0..199 but keeps the unclipped last row as
+// ymax, so a fill can read rows past 199: there the original reads the next tables in memory, the squares i*i (0x10d7d0, 256 entries) and then
+// the reciprocal table.  Rows 200..327 read x = 0..0 there (nothing drawn); later rows are never reached here and throw.
+const EDGE = new Int32Array(400);
+function edgeAt(r, side) {
+  if (r < 200) return EDGE[2 * r + side];
+  const k = 2 * (r - 200) + side;
+  if (k < 256) return k * k;
+  throw new Error('edge table read past the squares table, row ' + r);
+}
+// triangle state shared by triSetup and the fill (0x1064b8.. globals)
+const T = { ymin: 0, ymax: 0, dxa: 0, dya: 0, dxb: 0, dyb: 0, area: 0 };
+
+// 0x2ad39: one edge from (xa,ya) to (xb,yb) into the table: downward edges are right edges, upward edges (walked from their lower end) left edges;
+// x clamped to [0, 320<<16] per row
+function edge(xa, ya, xb, yb) {
+  let dx = (xb - xa) | 0, dy = (yb - ya) | 0, side = 1;
+  if (dy === 0) return;
+  if (dy < 0) { xa += dx; ya += dy; dx = -dx; dy = -dy; side = 0; }
+  if (ya >= 200) return;
+  const yend = (ya + dy) | 0; if (yend <= 0) return;
+  let x = (xa << 16) | 0, n = dy;
+  const slope = Math.imul(dx, recip(dy));
+  if (ya < 0) { n += ya; if (n <= 0) return; x = (x - Math.imul(ya, slope)) | 0; ya = 0; }
+  if (yend - 200 > 0) { n -= yend - 200; if (n <= 0) return; }
+  if (yend > T.ymax) T.ymax = yend;
+  if (ya < T.ymin) T.ymin = ya;
+  for (let r = ya; n > 0; n--, r++, x = (x + slope) | 0) EDGE[2 * r + side] = x <= 0 ? 0 : x >= 0x1400000 ? 0x1400000 : x;
+}
+
+// 0x2b487: set up a triangle p = [x0,y0, x1,y1, x2,y2]; returns twice its signed area (> 0 = front facing, edges scanned)
+export function triSetup(p) {
+  T.dxa = p[2] - p[0]; T.dyb = p[5] - p[3]; T.dya = p[3] - p[1]; T.dxb = p[4] - p[2];
+  const area = (Math.imul(T.dxa, T.dyb) - Math.imul(T.dya, T.dxb)) | 0;
+  if (area <= 0) return area;
+  T.area = area; T.ymin = 200; T.ymax = 0;
+  edge(p[0], p[1], p[2], p[3]); edge(p[2], p[3], p[4], p[5]); edge(p[4], p[5], p[0], p[1]);
+  return area;
+}
+
+// signed 64/32 division truncating toward zero (x86 idiv), exact for |a| < 2^53
+function idiv(a, b) {
+  let q = trunc(a / b); const r = a - q * b;
+  if (r !== 0 && Math.sign(r) !== Math.sign(a)) q += Math.sign(a) === Math.sign(b) ? -1 : 1;
+  else if (Math.abs(r) >= Math.abs(b)) q += Math.sign(a) === Math.sign(b) ? 1 : -1;
+  return q | 0;
+}
+// colour gradient (16.16) from the cross product numerator v: v<<16 / area, or with 4 bits less precision when |v| does not fit in 15 bits
+const grad = v => (v < 0x7fff && v > -0x8000) ? idiv(v * 65536, T.area) : (idiv(v * 4096, T.area) << 4);
+
+// 0x2b2ab: Gouraud fill of the triangle set up by triSetup, colours c = [c0,c1,c2] at its corners, into dst (frame buffer at off).
+// The span loop keeps the colour as 8 bits (bl) plus a 16-bit fraction in the top of a register that is stepped by the rotated gradient,
+// so the gradient's integer part also accumulates in the low word and its carries leak into the fraction: emulated as 32-bit adds with carry.
+export function gouraud(dst, off, c, p) {
+  const rows = T.ymax - T.ymin; if (rows <= 0) return;
+  const dcdy = grad(-((Math.imul(c[1] - c[0], T.dxb) - Math.imul(c[2] - c[1], T.dxa)) | 0));
+  const dcdx = grad(-((Math.imul(c[2] - c[1], T.dya) - Math.imul(c[1] - c[0], T.dyb)) | 0));
+  let base = (-((Math.imul(dcdx, p[0]) + Math.imul(p[1], dcdy)) | 0) + (c[0] << 16) + dcdx + 0x8000 + Math.imul(dcdy, T.ymin)) | 0;
+  const step = ((dcdx << 16) | (dcdx >>> 16)) >>> 0, bh = (dcdx >>> 16) & 255;
+  for (let r = T.ymin; r < T.ymax; r++, base = (base + dcdy) | 0) {
+    const xl = edgeAt(r, 0) >>> 16, xr = edgeAt(r, 1) >>> 16; let n = xr - xl;
+    if (n <= 0) continue;
+    const e = (base + Math.imul(dcdx, xl)) | 0;
+    let bl = (e >>> 16) & 255, acc = (e << 16) >>> 0, o = off + r * W + xl;
+    for (;;) {
+      dst[o++] = bl; if (--n === 0) break;
+      const s = acc + step; acc = s >>> 0; bl = (bl + bh + (s > 0xffffffff ? 1 : 0)) & 255;
+    }
+  }
+}
+
+// 0x2b9cd: antialiased line, two pixels wide across the major axis: the pixel and its neighbour get T[I][~frac] and T[I][frac] added
+// (8-bit add, then the saturation table SAT); dst is the frame buffer at off; T = the 64 KB multiply table, I = intensity row
+export function aaLine(dst, off, x0, y0, x1, y1, T, I, SAT) {
+  let dx = x1 - x0, dy = y1 - y0;
+  if (dy < 0) { x0 += dx; y0 += dy; dx = -dx; dy = -dy; }
+  const put = (p, f) => { dst[p] = SAT[(T[(I << 8) | f] + dst[p]) & 255]; };
+  if (dx === 0 && dy === 0) return;
+  if (dx >= dy || -dx >= dy) {   // x-major: one column per step, from the left end
+    if (dx < 0) { x0 += dx; y0 += dy; dx = -dx; dy = -dy; }
+    let y = (y0 << 16) | 0; const slope = Math.imul(recip(dx), dy);
+    for (let n = dx, col = off + x0; n > 0; n--, col++, y = (y + slope) | 0) {
+      const f = (y >>> 8) & 255, p = col + (y >>> 16) * W;
+      put(p, ~f & 255); put(p + W, f);
+    }
+  } else {                       // y-major: one row per step, downward
+    let x = (x0 << 16) | 0; const slope = Math.imul(recip(dy), dx);
+    for (let n = dy, row = off + y0 * W; n > 0; n--, row += W, x = (x + slope) | 0) {
+      const f = (x >>> 8) & 255, p = row + (x >>> 16);
+      put(p, ~f & 255); put(p + 1, f);
+    }
+  }
+}
+
+// 0x2c9ce: clip a line to x 1..319, y 1..199 (outcodes; one interpolation per boundary the two ends disagree on, then a clamp) and draw it
+export function clipLine(dst, off, x0, y0, x1, y1, T, I, SAT) {
+  const code = (x, y) => (x < 1) | ((y < 1) << 1) | ((x > 319) << 2) | ((y > 199) << 3);
+  const c0 = code(x0, y0), c1 = code(x1, y1);
+  if (c0 & c1) return;
+  const d = c0 ^ c1;
+  if (d) {
+    if (d & 1) { const v = trunc((1 - x0) / (x1 - x0) * (y1 - y0) + y0); if (x0 < 1) { x0 = 1; y0 = v; } else if (x1 < 1) { x1 = 1; y1 = v; } }
+    if (d & 2) { const v = trunc((1 - y0) / (y1 - y0) * (x1 - x0) + x0); if (y0 < 1) { y0 = 1; x0 = v; } else if (y1 < 1) { y1 = 1; x1 = v; } }
+    if (d & 4) { const v = trunc((319 - x0) / (x1 - x0) * (y1 - y0) + y0); if (x0 > 319) { x0 = 319; y0 = v; } else if (x1 > 319) { x1 = 319; y1 = v; } }
+    if (d & 8) { const v = trunc((199 - y0) / (y1 - y0) * (x1 - x0) + x0); if (y0 > 199) { y0 = 199; x0 = v; } else if (y1 > 199) { y1 = 199; x1 = v; } }
+    const cx = x => x < 1 ? 1 : x > 319 ? 319 : x, cy = y => y < 1 ? 1 : y > 199 ? 199 : y;
+    x0 = cx(x0); y0 = cy(y0); x1 = cx(x1); y1 = cy(y1);
+    if (y0 === 199 && y1 === 199) return;
+    if (y0 === 0 && y1 === 0) return;
+  }
+  aaLine(dst, off, x0, y0, x1, y1, T, I, SAT);
+}

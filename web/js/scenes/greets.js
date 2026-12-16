@@ -7,7 +7,7 @@ import { gridMap, scaledSprite, integral, boxBlur, rowBlur } from '../gfx.js';
 import { newGrid, waveGrid, blendGridSwap, clampGrid } from '../grid.js';
 import { textWidth, drawText } from '../font.js';
 import { CURVE } from '../data.js';
-import { WORD_EDGES } from '../heapdata.js';
+import { WORD_EDGES } from '../staledata.js';
 
 const WORDS = ['greets', 'fly', 'to', 'acme', 'tpolm', 'orange', 'bomb', 'cncd', 'fudge', 'ribbon', 'eclipse', 'all', 'our', 'friends', ' '];
 

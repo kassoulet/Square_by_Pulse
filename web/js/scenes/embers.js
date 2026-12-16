@@ -2,17 +2,11 @@
 // that floats on a noise path looking at another noise point, and drawn as soft 4x4 dots.  The dots feed a slowly decaying glow plane, which a
 // 7-tap blur turns into a trail; the trail is laid over the stoned.raw picture through the silent.fad colour table.  From row 0xa60 of the music
 // a zooming texture grid is drawn into the trail too.
-import { f32, trunc, sqrt, noise, FB, W, SAT127, SAT255 } from '../engine.js';
+import { f32, trunc, noise, FB, W, SAT127, SAT255 } from '../engine.js';
 import { gridMap, tableBlend, glowAdd, addDword } from '../gfx.js';
 import { newGrid, zoomGrid, clampGrid } from '../grid.js';
+import { normalize, cross } from '../vec.js';
 
-// normalise a 3-vector stored as float32 the way the C++ vector class does: length, 1/length, three products; zero length -> (1,0,0)
-function normalize(v) {
-  const len = f32(sqrt(v[1] * v[1] + v[0] * v[0] + v[2] * v[2]));
-  if (len === 0) { v[0] = 1; v[1] = 0; v[2] = 0; return; }
-  const inv = f32(1 / len); v[0] = f32(v[0] * inv); v[1] = f32(v[1] * inv); v[2] = f32(v[2] * inv);
-}
-const cross = (a, b) => [f32(a[1] * b[2] - a[2] * b[1]), f32(a[2] * b[0] - a[0] * b[2]), f32(a[0] * b[1] - a[1] * b[0])];
 
 export class Embers {
   static entry = 0x33b7e;

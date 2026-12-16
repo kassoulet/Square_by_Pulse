@@ -63,6 +63,9 @@ export class Engine {
     this.palB = new Uint8Array(768);   // 0x121390: the palette faded from
     this.fade = { cur: 0, target: 0, step: 0, force: 0 };
     this.invert = 0;                   // 0x121698: the DAC is written as 63-v
+    this.meshRuns = -1;                // 0x1084dc: incremented by each brain scene call (initialised data: -1)
+    this.beatFlash = 0;                // 0x131d40: brain scene edge-flash countdown (ticks)
+    this.blurX = 160; this.blurY = 100;   // 0x108514 / 0x108518: a centre the brain scene moves on every beat
     this.dac = new Uint8Array(768);    // what the VGA DAC holds (6-bit)
     this.cbs = Array.from({ length: 8 }, () => [null, 0, 0]);   // [name, stamp, type]
     this.cbCounter = 0;

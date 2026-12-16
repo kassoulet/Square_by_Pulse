@@ -20,7 +20,7 @@ const cbs = [...Array(8)].map((_, i) => { const f = u32(0x111bfc + 4 * i); retur
 const arena = u32(0x10ce54), back = u32(0x10d188) - 0xa00, back2 = u32(0x10d18c) - 0xa00;
 const J = { tick: u32(0x10ce4c), lastTick: u32(0x10ce50), pos: i32(0x10ce28), seed: u32(0x1087a0), invert: i32(0x121698),
   fade: { cur: f32(0x121690), target: f32(0x121694), step: f32(0x10600c), force: i32(0x12169c) },
-  palA: [...bytes(0x10ce88, 768)], palB: [...bytes(0x121390, 768)], dac: new Array(768).fill(0), cbs, cbCounter: u32(0x10ce34),
+  palA: [...bytes(0x10ce88, 768)], palB: [...bytes(0x121390, 768)], dac: new Array(768).fill(0), cbs, cbCounter: u32(0x10ce34), meshRuns: i32(0x1084dc), beatFlash: i32(0x131d40), blurX: i32(0x108514), blurY: i32(0x108518),
   addr: { arena, back, back2 }, note: 'from ' + initf.split('/').pop() + ' (tools/oracle_gold.mjs); dac unknown at entry (zeros)' };
 fs.writeFileSync(out + '/entry.json', JSON.stringify(J));
 fs.writeFileSync(out + '/entry.bin', Buffer.concat([bytes(arena, 9 * 0x10000), bytes(back, 0x4c400), bytes(back2, 0x10e00)]));
