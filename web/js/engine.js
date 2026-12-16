@@ -36,7 +36,7 @@ export const W = 320;               // every frame buffer is 320 bytes wide
 export const FB = 0xa00;            // frame buffers start with 8 guard rows
 const SEG = 0x10000;
 
-// tick callbacks (the registry of 0x1c9c5): name -> function(E).  Type 1 = run by the timer interrupt, type 0 = run by the scene's poll, once per elapsed tick
+// tick callbacks (the registry of 0x1c9c5): name -> function(E); scene modules add their own (e.g. scenes/cubes.js 'stripes').  Type 1 = run by the timer interrupt, type 0 = run by the scene's poll, once per elapsed tick
 export const CALLBACKS = {
   // 0x260d5: move the crossfade weight toward its target and program the whole DAC with palA*(1-w) + palB*w (optionally inverted)
   palfade(E) {
@@ -66,6 +66,8 @@ export class Engine {
     this.meshRuns = -1;                // 0x1084dc: incremented by each brain scene call (initialised data: -1)
     this.beatFlash = 0;                // 0x131d40: brain scene edge-flash countdown (ticks)
     this.blurX = 160; this.blurY = 100;
+    // 0x111c5c/0x111d5c/0x111e5c: the three weight tables of gfx.js planeMix (planeTables fills them; zero in the data segment)
+    this.planes = [0, 1, 2].map(() => new Uint8Array(256));
     // 0x108358 + 0x12a044..: the 32 wandering stripes of gfx.js stripes() (init flag from the data segment, set up on first use)
     this.stripes = { init: 1, pos: new Int32Array(32), target: new Int32Array(32), val: new Int32Array(32), speed: new Int32Array(32) };   // 0x108514 / 0x108518: a centre the brain scene moves on every beat
     this.dac = new Uint8Array(768);    // what the VGA DAC holds (6-bit)

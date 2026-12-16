@@ -1,5 +1,5 @@
 // Triangle and line rasterisers of the engine (integer, 16.16 fixed point), on the 320-wide frame buffer.
-//   triSetup 0x2b487 (edge scan 0x2ad39), gouraud 0x2b2ab, line 0x2c9ce (clip) + 0x2b9cd (antialiased draw).
+//   triSetup 0x2b487 (edge scan 0x2ad39, flat fill 0x2b595), gouraud 0x2b2ab, line 0x2c9ce (clip) + 0x2b9cd (antialiased draw).
 import { trunc, W } from './engine.js';
 
 // 0x10dbd0: reciprocal table filled at start-up (0x1c823): RECIP[d] = trunc(65536 / d) for d = -1024..1024, 0 for d = 0
@@ -10,12 +10,13 @@ export function recip(d) {
 
 // 0x10d190: edge table, per row the left and right x (16.16).  The scan clips the rows it writes to 0..199 but keeps the unclipped last row as
 // ymax, so a fill can read rows past 199: there the original reads the next tables in memory, the squares i*i (0x10d7d0, 256 entries) and then
-// the reciprocal table.  Rows 200..327 read x = 0..0 there (nothing drawn); later rows are never reached here and throw.
+// the reciprocal table (0x10dbd0, d = -1024..1024).  Rows 200..327 read x = 0..0 there (nothing drawn); rows past the reciprocal table throw.
 const EDGE = new Int32Array(400);
 function edgeAt(r, side) {
   if (r < 200) return EDGE[2 * r + side];
   const k = 2 * (r - 200) + side;
   if (k < 256) return k * k;
+  if (k < 256 + 2049) return recip(k - 256 - 1024);
   throw new Error('edge table read past the squares table, row ' + r);
 }
 // triangle state shared by triSetup and the fill (0x1064b8.. globals)
@@ -46,6 +47,17 @@ export function triSetup(p) {
   T.area = area; T.ymin = 200; T.ymax = 0;
   edge(p[0], p[1], p[2], p[3]); edge(p[2], p[3], p[4], p[5]); edge(p[4], p[5], p[0], p[1]);
   return area;
+}
+
+// 0x2b595 (the tail of 0x2b487 when it is given a buffer): flat fill of the triangle just set up, rows ymin..ymax-1, each from the left x to
+// the right x of the edge table (integer parts, unsigned), in colour c; false when the triangle covers no row (the original returns -1)
+export function flatFill(dst, off, c) {
+  if (T.ymax - T.ymin <= 0) return false;
+  for (let r = T.ymin; r < T.ymax; r++) {
+    const x0 = edgeAt(r, 0) >>> 16, n = ((edgeAt(r, 1) >>> 16) - x0) | 0;
+    if (n > 0) dst.fill(c & 255, off + r * 320 + x0, off + r * 320 + x0 + n);
+  }
+  return true;
 }
 
 // signed 64/32 division truncating toward zero (x86 idiv), exact for |a| < 2^53
@@ -104,6 +116,9 @@ export function aaLine(dst, off, x0, y0, x1, y1, T, I, SAT) {
 
 // 0x2c9ce: clip a line to x 1..319, y 1..199 (outcodes; one interpolation per boundary the two ends disagree on, then a clamp) and draw it
 export function clipLine(dst, off, x0, y0, x1, y1, T, I, SAT) {
+  // x87 fistp: a value out of the int32 range (here: an infinity or NaN when a clip divides by zero after an earlier clip) stores
+  // the "integer indefinite" 0x80000000
+  const trunc = v => (v >= -2147483648.5 && v < 2147483648) ? Math.trunc(v) : -0x80000000;
   const code = (x, y) => (x < 1) | ((y < 1) << 1) | ((x > 319) << 2) | ((y > 199) << 3);
   const c0 = code(x0, y0), c1 = code(x1, y1);
   if (c0 & c1) return;

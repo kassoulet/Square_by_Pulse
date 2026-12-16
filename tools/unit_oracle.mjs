@@ -8,6 +8,7 @@ import { RcScene, unpackInit } from '../web/js/rcscene.mjs'; import { pakOpen } 
 import { SAT127 } from '../web/js/engine.js';
 import { blur13, planeTables, planeMix, rowShade, sparkle, stripes } from '../web/js/gfx.js';
 import { DIV21 } from '../web/js/data.js';
+import { f32 } from '../web/js/engine.js';
 const [asset = 'web/assets/rc2f4.bin.gz', frame = 40] = process.argv.slice(2);
 const pak = pakOpen(new Uint8Array(fs.readFileSync(new URL('../web/assets/SQUARE.PAK', import.meta.url))));
 const S = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(asset)))), pak); S.frame(+frame);
@@ -15,6 +16,7 @@ const base = R.m8.slice(0, 0x6400000), regs0 = getRegs(), sp0 = R.S.sp, f0 = R.f
 const u32 = a => R.rd32(a) >>> 0, back = u32(0x10d188), back2 = u32(0x10d18c), arena = u32(0x10ce54);
 const tex = k => arena + k * 0x10000, lut = u32(0x10ce80), fad = u32(0x10ce78);
 // a minimal engine for the port: rand() on the guest seed, the stripe state read from guest memory
+const engineAt0 = m => ({ file: n => pak.get(n.toLowerCase()) });
 const engineFrom = m => {
   const dv = new DataView(m.buffer), E = { seed: dv.getUint32(0x1087a0, true), rand() { this.seed = (Math.imul(this.seed, 0x41c64e6d) + 0x3039) >>> 0; return (this.seed >>> 16) & 0x7fff; } };
   const arr = a => Int32Array.from({ length: 32 }, (_, i) => dv.getInt32(a + 4 * i, true));
@@ -50,3 +52,69 @@ for (const [name, addr, regs, stack, port, regions, prep] of cases) {
   fails += d > 0 || !seedOk;
 }
 process.exitCode = fails ? 1 : 0;
+
+// ---- the cube field engine (web/js/cubefield.js): build, animate, project, draw, each against the original on the same state ----
+{
+  const C3 = await import('../web/js/cubefield.js');
+  const f32at = (mm, a) => new DataView(mm.buffer).getFloat32(a, true), i32at = (mm, a) => new DataView(mm.buffer).getInt32(a, true);
+  const nv = R.rd32(0x108398), nf = R.rd32(0x10839c);
+  // the port's mesh and engine from a memory image (vertex and face pointers become indices)
+  const meshFrom = mm => {
+    const vb = i32at(mm, 0x1316f8) >>> 0, fb = i32at(mm, 0x131700) >>> 0, cb = i32at(mm, 0x12f6d0) >>> 0;
+    const M = { nv, nf, V: new Float32Array(nv * 3), C: new Float32Array(nv * 3), sx: new Int32Array(nv), sy: new Int32Array(nv), fv: new Int32Array(nf * 3), fn: new Float32Array(nf * 3),
+      fc: new Int32Array(nf), ord: new Int32Array(nf), next: new Int32Array(nf), cell: new Float32Array(289 * 4), bucket: new Int32Array(0x800) };
+    for (let i = 0; i < nv; i++) { for (let k = 0; k < 3; k++) { M.V[3 * i + k] = f32at(mm, vb + 32 * i + 4 * k); M.C[3 * i + k] = f32at(mm, vb + 32 * i + 12 + 4 * k); } M.sx[i] = i32at(mm, vb + 32 * i + 0x18); M.sy[i] = i32at(mm, vb + 32 * i + 0x1c); }
+    for (let f = 0; f < nf; f++) { for (let k = 0; k < 3; k++) { M.fv[3 * f + k] = ((i32at(mm, fb + 52 * f + 4 * k) >>> 0) - vb) / 32; M.fn[3 * f + k] = f32at(mm, fb + 52 * f + 0x18 + 4 * k); }
+      M.fc[f] = i32at(mm, fb + 52 * f + 0x24); const o = i32at(mm, fb + 52 * f + 0x30) >>> 0; M.ord[f] = o; M.next[f] = o >= fb && o < fb + 52 * nf ? (o - fb) / 52 + 1 : 0; }
+    for (let i = 0; i < 289 * 4; i++) M.cell[i] = f32at(mm, cb + 4 * i);
+    for (let k = 0; k < 0x800; k++) { const o = i32at(mm, 0x12f6d4 + 4 * k) >>> 0; M.bucket[k] = o ? (o - fb) / 52 + 1 : 0; }
+    return M;
+  };
+  const engineAt = mm => { const E = engineFrom(mm); E.cam = Float32Array.from({ length: 12 }, (_, i) => f32at(mm, 0x12f410 + 4 * i)); E.planes = plTab(mm).map(t => t.slice());
+    E.back = mm.subarray(back - 0xa00); E.back2 = mm.subarray(back2 - 0xa00); E.lut = mm.subarray(lut); return E; };
+  const same = (name, a, b) => { let d = 0, first = -1; for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i]) && !(a[i] === b[i])) { d++; if (first < 0) first = i; }
+    if (d) console.log('    ' + name + ': ' + d + ' differ, first #' + first + ' port ' + a[first] + ' original ' + b[first]); return d; };
+  const call = (addr, regs, stack = []) => { R.S.sp = 8; R.f.fill(0); let esp = regs0.esp - 0x400; for (const v of stack) { esp -= 4; R.wr32(esp, v); } esp -= 4; R.wr32(esp, 0x3ff50005);
+    setRegs({ ...regs0, eax: regs.eax | 0, ebx: regs.ebx | 0, ecx: regs.ecx | 0, edx: regs.edx | 0, esp }); FN[addr](); };
+  const lists = M => { const L = []; for (let k = 0x7ff; k >= 0; k--) for (let f = M.bucket[k] - 1; f >= 0; f = M.next[f] - 1) L.push(k * 65536 + f); return L; };
+  const report = (name, d, E) => { const seedOk = E.seed === (R.rd32(0x1087a0) >>> 0); console.log((d || !seedOk ? 'FAIL ' : 'ok   ') + name + ': ' + d + ' values differ' + (seedOk ? '' : ', rand seed differs')); fails += d > 0 || !seedOk; };
+  // build
+  R.m8.set(base); { const m = R.m8.slice(0, 0x6400000), E = engineAt(m); const P = C3.buildCubeField(E); call(0x2d940, {}); const G = meshFrom(R.m8);
+    const d = same('cells', P.cell, G.cell) + same('vertices', P.V, G.V) + same('face corners', P.fv, G.fv) + same('normals', P.fn, G.fn) + same('colours', P.fc, G.fc)
+      + same('camera', E.cam, engineAt(R.m8).cam) + same('planes', E.planes.flatMap(t => [...t]), plTab(R.m8).flatMap(t => [...t]));
+    report('buildCubeField 0x2d940', d, E); }
+  // animate + project + draw on the frame's own mesh, at two times
+  for (const t of [f32(3.7), f32(41.25)]) {
+    R.m8.set(base); const m = R.m8.slice(0, 0x6400000), E = engineAt(m), P = meshFrom(m);
+    const vb = R.rd32(0x1316f8), fb = R.rd32(0x131700);
+    C3.animateCubeField(E, P, t); call(0x2d706, {}, [new Uint32Array(Float32Array.of(t).buffer)[0]]); let G = meshFrom(R.m8);
+    report('animateCubeField 0x2d706 t=' + t, same('vertices', P.V, G.V) + same('order', P.ord, G.ord), E);
+    C3.projectCubeField(E, P); call(0x2d24c, { eax: vb, edx: fb, ebx: 0x12f410, ecx: nv }, [nf]); G = meshFrom(R.m8);
+    report('projectCubeField 0x2d24c t=' + t, same('camera space', P.C, G.C) + same('sx', P.sx, G.sx) + same('sy', P.sy, G.sy) + same('buckets', P.bucket, G.bucket)
+      + same('bucket lists', lists(P), lists(G)), E);
+    C3.drawCubeField(E, P); call(0x2d510, {}); G = meshFrom(R.m8);
+    report('drawCubeField 0x2d510 t=' + t, same('back', m.subarray(back, back + 64000), R.m8.subarray(back, back + 64000)) + same('back2', m.subarray(back2, back2 + 64000), R.m8.subarray(back2, back2 + 64000)) + same('buckets', P.bucket, G.bucket), E);
+  }
+  process.exitCode = fails ? 1 : 0;
+}
+
+// ---- camera paths (web/js/path.js) ----
+{
+  const PA = await import('../web/js/path.js');
+  R.m8.set(base); const E = engineAt0(R.m8), P = PA.loadPath(E, 'cubes.fpl');
+  const gn = R.rd32(0x11f0d8), keys = Float32Array.from({ length: (gn + 3) * 12 }, (_, i) => new DataView(R.m8.buffer).getFloat32(0x11c0d8 + 4 * i, true));
+  P.keys.copyWithin(0, 12, 24);   // the scene copies key 1 over key 0 after loading
+  let d = (P.n !== gn) + keys.reduce((s, v, i) => s + !Object.is(P.keys[i], v), 0);
+  console.log((d ? 'FAIL ' : 'ok   ') + 'loadPath 0x228e0 (cubes.fpl, ' + P.n + ' keys): ' + d + ' values differ'); fails += d > 0;
+  for (const [name, addr, fn] of [['pathCamera 0x22b23', 0x22b23, PA.pathCamera], ['pathBSpline 0x22a02', 0x22a02, PA.pathBSpline]]) {
+    let bad = 0;
+    for (const t of [0, 0.37, 1, 2.5, 7.123, gn - 0.01, gn].map(f32)) {
+      R.m8.set(base); const out = new Float32Array(12); fn(P, t, out);
+      R.S.sp = 8; R.f.fill(0); let esp = regs0.esp - 0x400; esp -= 4; R.wr32(esp, 0x12f410); esp -= 4; R.wr32(esp, new Uint32Array(Float32Array.of(t).buffer)[0]); esp -= 4; R.wr32(esp, 0x3ff50005);
+      setRegs({ ...regs0, esp }); FN[addr]();
+      for (let k = 0; k < 12; k++) if (!Object.is(out[k], new DataView(R.m8.buffer).getFloat32(0x12f410 + 4 * k, true))) { bad++; if (process.env.V) console.log('    t=' + t + ' #' + k + ' port ' + out[k] + ' original ' + new DataView(R.m8.buffer).getFloat32(0x12f410 + 4 * k, true)); }
+    }
+    console.log((bad ? 'FAIL ' : 'ok   ') + name + ' at 7 times: ' + bad + ' values differ'); fails += bad > 0;
+  }
+  process.exitCode = fails ? 1 : 0;
+}
