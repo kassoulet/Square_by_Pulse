@@ -118,3 +118,38 @@ process.exitCode = fails ? 1 : 0;
   }
   process.exitCode = fails ? 1 : 0;
 }
+
+// ---- the molecule objects of scene 0x1faa1 (web/js/molecule.js): load, ring, ring shape, transform ----
+{
+  const MO = await import('../web/js/molecule.js');
+  const dv = () => new DataView(R.m8.buffer), u = a => dv().getUint32(a, true);
+  const molFrom = p => {   // the guest object at p in the port's layout
+    const n = dv().getInt32(p, true), nb = dv().getInt32(p + 4, true), A = u(p + 0x24), B = u(p + 0x20);
+    return { n, nb, head: Int32Array.from({ length: 8 }, (_, i) => dv().getInt32(p + 4 * i, true)), ai: Int32Array.from({ length: n * MO.ATOM }, (_, i) => dv().getInt32(A + 4 * i, true)),
+      bonds: Int32Array.from({ length: 2 * nb }, (_, i) => dv().getInt32(B + 4 * i, true)), M: Float32Array.from({ length: 9 }, (_, i) => dv().getFloat32(p + 0x28 + 4 * i, true)),
+      pos: Float32Array.from({ length: 3 }, (_, i) => dv().getFloat32(p + 0x4c + 4 * i, true)) };
+  };
+  const diff = (P, G) => ['head', 'ai', 'bonds', 'M', 'pos'].reduce((s, k) => { let d = 0; for (let i = 0; i < Math.max(P[k].length, G[k].length); i++) if (P[k][i] !== G[k][i]) { d++; if (process.env.V && d < 6) console.log('    ' + k + ' #' + i + ' port ' + P[k][i] + ' original ' + G[k][i]); } return s + d; }, 0);
+  const callR = (addr, regs, stack = []) => { R.S.sp = 8; R.f.fill(0); let esp = regs0.esp - 0x400; for (const v of stack) { esp -= 4; R.wr32(esp, v); } esp -= 4; R.wr32(esp, 0x3ff50005);
+    setRegs({ ...regs0, eax: regs.eax | 0, ebx: regs.ebx | 0, ecx: regs.ecx | 0, edx: regs.edx | 0, esp }); FN[addr](); return getRegs().eax >>> 0; };
+  const E = { K: { tables: { noise: base.subarray(0x110be4) } } };
+  const fbits = x => new Uint32Array(Float32Array.of(x).buffer)[0];
+  const rep = (name, d) => { console.log((d ? 'FAIL ' : 'ok   ') + name + ': ' + d + ' values differ'); fails += d > 0; };
+  for (const [file, ptr] of [['c6h12o5.mol', 0x1013a5], ['caffeine.mol', 0x1013b6], ['ecstasy.mol', 0x1013c8]]) {
+    R.m8.set(base); const G = molFrom(callR(0x1e09c, { eax: ptr })), P = MO.loadMol(pak.get(file));
+    rep('loadMol 0x1e09c (' + file + ', ' + P.n + ' atoms, ' + P.nb + ' bonds)', diff(P, G));
+    // transform with a turned orientation, an offset position and a camera
+    R.m8.set(base); const p = callR(0x1e09c, { eax: ptr }), Q = MO.loadMol(pak.get(file));
+    const M = [0.8, -0.6, 0, 0.36, 0.48, -0.8, 0.48, 0.64, 0.6].map(f32), pos = [0.3, -1.25, 9.5].map(f32), cam = [0.1, 0.2, -3].map(f32), rows = [0.96, 0, -0.28, 0, 1, 0, 0.28, 0, 0.96].map(f32);
+    M.forEach((v, i) => dv().setFloat32(p + 0x28 + 4 * i, v, true)); pos.forEach((v, i) => dv().setFloat32(p + 0x4c + 4 * i, v, true)); Q.M.set(M); Q.pos.set(pos);
+    const C = 0x6300000; [...cam, ...rows].forEach((v, i) => dv().setFloat32(C + 4 * i, v, true));
+    MO.transformMol(Q, Float32Array.from(cam), Float32Array.from(rows)); callR(0x1e55b, { eax: p, edx: C }, [0]);
+    rep('transformMol 0x1e55b (' + file + ')', diff(Q, molFrom(p)));
+  }
+  R.m8.set(base); rep('newRing 0x1e427', diff(MO.newRing(E), molFrom(callR(0x1e427, {}))));
+  for (const t of [0.5, 13.37, 77.1].map(f32)) {
+    R.m8.set(base); const p = callR(0x1e427, {}), P = MO.newRing(E); MO.ringShape(E, P, t); callR(0x1e32b, { eax: p }, [fbits(t)]);
+    rep('ringShape 0x1e32b t=' + t, diff(P, molFrom(p)));
+  }
+  process.exitCode = fails ? 1 : 0;
+}
