@@ -179,3 +179,37 @@ export function clipLine(dst, off, x0, y0, x1, y1, T, I, SAT) {
   }
   aaLine(dst, off, x0, y0, x1, y1, T, I, SAT);
 }
+
+// 0x2ae2f: textured, shaded fill of the triangle set up by triSetup.  a = [c0,c1,c2, u0,u1,u2, v0,v1,v2] at the corners (p = its screen
+// points); each pixel is F[c << 8 | tex[(v & 255) << 8 | (u & 255)]] (tex = a 256x256 texture, F = a .fad colour table).
+// The span loop packs everything into registers: the shade's fraction in the top of one register (its integer byte in another), u's
+// fraction in the top of a third, and one register holding v's fraction (top 16 bits), the shade step byte and u's integer byte.  The u
+// step is added to that register as a 16-bit integer part, so u's carries and the step's high byte pass into the shade step byte,
+// which the next pixel's shade step then uses: the shade drifts with u.  The texel is read before the steps, the shade after its step.
+export function texGouraud(dst, off, a, p, tex, F) {
+  const rows = T.ymax - T.ymin; if (rows <= 0) return;
+  const grads = k => [grad(-((Math.imul(a[k + 1] - a[k], T.dxb) - Math.imul(a[k + 2] - a[k + 1], T.dxa)) | 0)),    // per row
+    grad(-((Math.imul(a[k + 2] - a[k + 1], T.dya) - Math.imul(a[k + 1] - a[k], T.dyb)) | 0))];                       // per pixel
+  const [dudy, dudx] = grads(3), [dvdy, dvdx] = grads(6), [dcdy, dcdx] = grads(0);
+  const base = (q0, ddx, ddy) => (-((Math.imul(ddx, p[0]) + Math.imul(p[1], ddy)) | 0) + (q0 << 16) + 0x8000 + Math.imul(ddy, T.ymin)) | 0;
+  let ub = (base(a[3], dudx, dudy) + dudx) | 0, vb = (base(a[6], dvdx, dvdy) + dvdx) | 0, cb = base(a[0], dcdx, dcdy);   // u and v start half a step on
+  // the combined u-integer / v-fraction step and the v-integer step byte, with the carry between the two words of the 64-bit view
+  const lo = (dudx >> 16) >>> 0, hi = (dvdx << 16) >>> 0, cf1 = lo + hi > 0xffffffff ? 1 : 0;
+  const E4 = (lo + hi) >>> 0, E0 = ((dvdx >> 16) + (dudx < 0 ? -1 : 0) + cf1) & 255;
+  const cs = dcdx & 0xffff, us = dudx & 0xffff, cstep = (dcdx >>> 16) & 255;
+  for (let r = T.ymin; r < T.ymax; r++, ub = (ub + dudy) | 0, vb = (vb + dvdy) | 0, cb = (cb + dcdy) | 0) {
+    const xl = edgeAt(r, 0) >>> 16; let n = ((edgeAt(r, 1) >>> 16) - xl) | 0;
+    if (n <= 0) continue;
+    const V = (Math.imul(dvdx, xl) + vb) | 0, U = (Math.imul(dudx, xl) + ub) | 0, C = (Math.imul(dcdx, xl) + cb) | 0;
+    let bh = (V >>> 16) & 255, reg = (((V & 0xffff) << 16) | (cstep << 8) | ((U >>> 16) & 255)) >>> 0, uf = U & 0xffff;
+    let cint = (C >>> 16) & 255, cf = C & 0xffff, o = off + r * W + xl;
+    for (; n > 0; n--) {
+      const texel = tex[(bh << 8) | (reg & 255)];
+      const s = cf + cs; cf = s & 0xffff; cint = (cint + ((reg >>> 8) & 255) + (s >> 16)) & 255;
+      const s2 = uf + us; uf = s2 & 0xffff;
+      const s3 = reg + E4 + (s2 >> 16); reg = s3 >>> 0;
+      bh = (bh + E0 + (s3 > 0xffffffff ? 1 : 0)) & 255;
+      dst[o++] = F[(cint << 8) | texel];
+    }
+  }
+}

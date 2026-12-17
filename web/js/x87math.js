@@ -31,3 +31,5 @@ export function pow(x, y) {
   }
   return exp((Math.log(Math.abs(x)) / Math.log(2)) * mulConst(y, LN2, -64));
 }
+// log 0x3c530: fyl2x with fldln2, as Unicorn does it (host double log(x)/log(2), times ln 2); x <= 0 (or NaN) -> the error handler's -inf
+export const ln = x => !(x > 0) ? -Infinity : (Math.log(x) / Math.log(2)) * Math.LN2;

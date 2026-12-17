@@ -249,3 +249,20 @@ export function satBlur(dst, doff, S, left, up, right, down, gain, rows, bias) {
     for (; x < 320; x++) dst[o++] = box(l++, r);
   }
 }
+
+// 0x2c1bb: five-tap blur of a 320x200 plane: dst = (((left + right) & 255) + up + down + centre) >> 3.  The asm forgets the carry of
+// its first add (left + right), so that pair wraps at 256.  The rows above and below the plane are read from the memory around it.
+export function box5(dst, doff, src, soff) {
+  for (let i = 0; i < 64000; i++) {
+    const s = soff + i;
+    dst[doff + i] = ((((src[s - 1] + src[s + 1]) & 255) + src[s + 320] + src[s - 320] + src[s]) >> 3) & 255;
+  }
+}
+// 0x2bfee: dst = G[dst << 8 | src] over 64000 bytes (G = a 256x256 table, the .gst in buffer 6)
+export function gstMix(dst, doff, src, soff, G) {
+  for (let i = 0; i < 64000; i++) dst[doff + i] = G[(dst[doff + i] << 8) | src[soff + i]];
+}
+// 0x2c558: dst = F[(((src >> 1) & 63) + 16) << 8 | dst] over 64000 bytes (F = the .fad table in buffer 7)
+export function fadMix(dst, doff, src, soff, F) {
+  for (let i = 0; i < 64000; i++) dst[doff + i] = F[((((src[soff + i] >> 1) & 63) + 16) << 8) | dst[doff + i]];
+}

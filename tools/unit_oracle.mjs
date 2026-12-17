@@ -180,3 +180,85 @@ process.exitCode = fails ? 1 : 0;
     rep('motionTick 0x1eb7f x3 (with 2 respawns)', d); }
   process.exitCode = fails ? 1 : 0;
 }
+
+// ---- scene 0x305f7 (web/js/planet.js, orb.js, gfx.js box5/gstMix/fadMix, raster.js texGouraud), on the state of rc305 at a frame ----
+for (const F of [60, 300]) {
+  const PL = await import('../web/js/planet.js'), OR = await import('../web/js/orb.js'), GX = await import('../web/js/gfx.js');
+  const S5 = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(new URL('../web/assets/rc305.bin.gz', import.meta.url))))), pak); S5.frame(F);
+  const base5 = R.m8.slice(0, 0x6400000), regs5 = getRegs();
+  const dv = () => new DataView(R.m8.buffer), u = a => dv().getUint32(a, true), fl = a => dv().getFloat32(a, true), i32 = a => dv().getInt32(a, true);
+  const fbits = x => new Uint32Array(Float32Array.of(x).buffer)[0];
+  const rep = (name, d) => { console.log((d ? 'FAIL ' : 'ok   ') + name + ' (rc305 frame ' + F + '): ' + d + ' values differ'); fails += d > 0; };
+  const callR = (addr, regs, stack = []) => { R.S.sp = 8; R.f.fill(0); let esp = regs5.esp - 0x800; for (const v of stack) { esp -= 4; R.wr32(esp, v); } esp -= 4; R.wr32(esp, 0x3ff50005);
+    setRegs({ ...regs5, eax: regs.eax | 0, ebx: regs.ebx | 0, ecx: regs.ecx | 0, edx: regs.edx | 0, esp }); FN[addr](); };
+  const cmpB = (m, regions) => { let d = 0; for (const [a, n] of regions) for (let i = a; i < a + n; i++) if (m[i] !== R.m8[i]) { d++; if (process.env.V && d < 8) console.log('    0x' + i.toString(16) + ' port ' + m[i] + ' original ' + R.m8[i]); } return d; };
+  const cmpA = (P, G, name) => { let d = 0; for (let i = 0; i < Math.max(P.length, G.length); i++) if (!Object.is(P[i], G[i])) { d++; if (process.env.V && d < 6) console.log('    ' + name + ' #' + i + ' port ' + P[i] + ' original ' + G[i]); } return d; };
+  const back5 = u(0x10d188), ar = u(0x10ce54), T = k => ar + k * 0x10000, lut5 = u(0x10ce80), fad5 = u(0x10ce78), gst5 = u(0x10ce7c);
+  const camAt = () => Float32Array.from({ length: 12 }, (_, i) => fl(0x12f410 + 4 * i));
+  // the mesh (built at start-up by 0x2f7d7): vertex positions, texture records, face corners
+  if (F === 60) {
+    const M = PL.planetMesh(), vb = u(0x131b04), fb = u(0x131b08), tb = u(0x131b0c);
+    let d = cmpA(M.V, Float32Array.from({ length: PL.NV * 3 }, (_, i) => fl(vb + 32 * (i / 3 | 0) + 4 * (i % 3))), 'V');
+    // texture records: only those of the textured faces (the asset keeps only the memory pages the scene reads; the dark half's records are not read)
+    const used = [...new Set(M.fv.slice(3 * PL.NFLAT))].sort((a, b) => a - b), pick = A => Int32Array.from(used, i => A[i]);
+    d += cmpA(pick(M.tu), Int32Array.from(used, i => i32(tb + 24 * i)), 'u') + cmpA(pick(M.tv), Int32Array.from(used, i => i32(tb + 24 * i + 4)), 'v') + cmpA(pick(M.tc), Int32Array.from(used, i => i32(tb + 24 * i + 8)), 'c');
+    d += cmpA(M.fv, Int32Array.from({ length: PL.NF * 3 }, (_, i) => (u(fb + 52 * (i / 3 | 0) + 4 * (i % 3)) - vb) / 32), 'faces');
+    d += cmpA(M.fv, Int32Array.from({ length: PL.NF * 3 }, (_, i) => (u(fb + 52 * (i / 3 | 0) + 12 + 4 * (i % 3)) - tb) / 24), 'face records');
+    rep('planetMesh 0x2f7d7', d);
+    // the orb records (0x28ac0, at 0x1216a0)
+    const O = OR.loadOrb({ file: n => pak.get(n) }, 'pulse.orb'), ob = u(0x1216a0), on = i32(0x1216a4);
+    const G = []; for (let i = 0; i < on; i++) { const o = ob + 36 * i; G.push(i32(o), i32(o + 4), i32(o + 8), i32(o + 12), i32(o + 16), i32(o + 24), i32(o + 28), fl(o + 32)); }
+    rep('loadOrb 0x28ac0', cmpA(O.flatMap(r => [r.x0, r.y0, r.x1, r.y1, r.type, r.n1, r.n2, r.phase]), G, 'orb'));
+  }
+  // rotMatrix 0x2c7ac and rayGrid 0x2ccc6 at two angles
+  for (const [a, b, s, sh] of [[11.5, 8.2, 13.1, 5123.25], [13.9, 6.03, 30.5, -77.5]].map(v => v.map(f32))) {
+    R.m8.set(base5); const out = new Float32Array(9), O = 0x6300000; PL.rotMatrix(a, b, out); callR(0x2c7ac, {}, [O, fbits(b), fbits(a)]);
+    rep('rotMatrix 0x2c7ac (' + a + ', ' + b + ')', cmpA(out, Float32Array.from({ length: 9 }, (_, i) => fl(O + 4 * i)), 'M'));
+    const G = new Int32Array(3 * 41 * 33); for (let i = 0; i < G.length; i++) G[i] = i32(0x12a544 + 4 * i);
+    PL.rayGrid(G, out, s, sh, f32(1.5)); callR(0x2ccc6, { eax: O }, [fbits(f32(1.5)), fbits(sh), fbits(s)]);
+    rep('rayGrid 0x2ccc6 (s ' + s + ')', cmpA(G, Int32Array.from({ length: G.length }, (_, i) => i32(0x12a544 + 4 * i)), 'grid'));
+  }
+  // waveInit 0x3028f (rand), plasmaGrid 0x30320 + 0x2bcfc into buffer 0
+  { R.m8.set(base5); const E = engineFrom(R.m8.slice(0, 0x6400000)), W = PL.waveInit(E); callR(0x3028f, {});
+    rep('waveInit 0x3028f', cmpA(W, Float32Array.from({ length: 128 }, (_, i) => fl(0x131b18 + 4 * i)), 'W') + (E.seed !== (R.rd32(0x1087a0) >>> 0))); }
+  for (const t of [f32(2.25), f32(61.7)]) {
+    R.m8.set(base5); const m = R.m8.slice(0, 0x6400000), W = Float32Array.from({ length: 128 }, (_, i) => fl(0x131b18 + 4 * i)), G = new Int32Array(3 * 33 * 33);
+    for (let i = 0; i < G.length; i++) G[i] = i32(0x12a544 + 4 * i);
+    PL.plasmaGrid(G, W, t); GX.gridMap(m.subarray(T(1)), m, u(0x10ce74), G, 32, 32, 256); callR(0x30320, {}, [fbits(t)]);
+    rep('plasmaGrid 0x30320 t=' + t, cmpA(G, Int32Array.from({ length: G.length }, (_, i) => i32(0x12a544 + 4 * i)), 'grid') + cmpB(m, [[u(0x10ce74), 0x10000]]));
+  }
+  // drawPlanet 0x2fc95 with and without lines
+  for (const I of [0, 12]) {
+    R.m8.set(base5); R.m8[0x103861] = I; const m = R.m8.slice(0, 0x6400000), M = PL.planetMesh();
+    PL.drawPlanet(m, back5, back5 + 0xfa00, M, camAt(), m.subarray(u(0x10ce74)), m.subarray(fad5), I, m.subarray(lut5));
+    callR(0x2fc95, {}, [0]);
+    const vb = u(0x131b04);
+    let d = cmpB(m, [[back5, 64000], [back5 + 0xfa00, 64000]]);
+    d += cmpA(M.C, Float32Array.from({ length: PL.NV * 3 }, (_, i) => fl(vb + 32 * (i / 3 | 0) + 12 + 4 * (i % 3))), 'C') + cmpA(M.sx, Int32Array.from({ length: PL.NV }, (_, i) => i32(vb + 32 * i + 24)), 'sx') + cmpA(M.sy, Int32Array.from({ length: PL.NV }, (_, i) => i32(vb + 32 * i + 28)), 'sy');
+    rep('drawPlanet 0x2fc95 (lines ' + I + ')', d);
+  }
+  // gstMix 0x2bfee, fadMix 0x2c558 on the scene's planes (box5 0x2c1bb has no recompiled body to compare with: the oracle runs it as a hand-written native, re/pre.js BOX5)
+  for (const [name, addr, regs, fn, out] of [
+    ['gstMix 0x2bfee', 0x2bfee, { eax: back5, edx: T(4) + 0x400 }, m => GX.gstMix(m, back5, m, T(4) + 0x400, m.subarray(gst5)), back5],
+    ['fadMix 0x2c558', 0x2c558, { eax: back5, edx: T(2), ebx: fad5 }, m => GX.fadMix(m, back5, m, T(2), m.subarray(fad5)), back5]]) {
+    R.m8.set(base5); const m = R.m8.slice(0, 0x6400000); fn(m); callR(addr, regs); rep(name, cmpB(m, [[out, 64000]]));
+  }
+  // satBlur 0x26493 as the scene calls it: ebx = trunc(1 + e), ecx = trunc(e + 1.5), stack trunc(e), trunc(e), gain, 200, 1, on pulse.raw's table
+  if (F === 300) for (const e of [f32(98.2), f32(7.6), f32(0.9)]) {
+    R.m8.set(base5); const pr = pak.get('pulse.raw').slice(0, 64000); for (let i = 0; i < 64000; i++) pr[i] >>= 1;
+    const S = new Int32Array(64000); GX.summedArea(S, pr, 0, 200); const SA = 0x6300000; new Uint8Array(S.buffer).forEach((v, i) => { R.m8[SA + i] = v; });
+    const n = Math.trunc(e), a = Math.trunc(1 + e), b = Math.trunc(e + 1.5), gain = Math.trunc(256 - e * 2), m = R.m8.slice(0, 0x6400000);
+    GX.satBlur(m, back5 + 0xfa00, S, a, b, n, n, gain, 200, 1);
+    callR(0x26493, { eax: back5 + 0xfa00, edx: SA, ebx: a, ecx: b }, [1, 200, gain, n, n]);
+    rep('satBlur 0x26493 (pulse, e ' + e + ')', cmpB(m, [[back5 + 0xfa00, 64000]]));
+  }
+  // drawOrb 0x28a91 at clocks across the growing and the full phases
+  for (const t of [0.05, 0.3, 0.62, 0.9, 1.4, 2.95, 4.2].map(f32)) for (const I of [12, 8]) {
+    R.m8.set(base5); R.m8[0x103861] = I; const m = R.m8.slice(0, 0x6400000), O = OR.loadOrb({ file: n => pak.get(n) }, 'pulse.orb');
+    m.fill(0, back5, back5 + 64000); R.m8.fill(0, back5, back5 + 64000);
+    OR.drawOrb(m, back5, O, t, m.subarray(lut5), I); callR(0x28a91, {}, [fbits(t)]);
+    let lit = 0; for (let i = back5; i < back5 + 64000; i++) lit += R.m8[i] !== 0;
+    rep('drawOrb 0x28a91 t=' + t + ' I=' + I + ' (' + lit + ' pixels lit)', cmpB(m, [[back5, 64000]]));
+  }
+}
+process.exitCode = fails ? 1 : 0;
