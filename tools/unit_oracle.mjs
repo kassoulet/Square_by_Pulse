@@ -295,3 +295,23 @@ for (const F of [200, 600]) {
   }
 }
 process.exitCode = fails ? 1 : 0;
+
+// ---- 0x35c40 (web/js/object3d.js loadObject), the four objects of scene 0x366f2 ----
+{
+  const OB = await import('../web/js/object3d.js');
+  const S6 = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(new URL('../web/assets/rc366.bin.gz', import.meta.url))))), pak); S6.frame(5);
+  const base6 = R.m8.slice(0, 0x6400000), regs6 = getRegs();
+  const dv = () => new DataView(R.m8.buffer), u = a => dv().getUint32(a, true), i32 = a => dv().getInt32(a, true), fl = a => dv().getFloat32(a, true);
+  for (const [name, ptr] of [['3bulbe.dat', 0x102308], ['3spike.dat', 0x102318], ['1bulbe.dat', 0x102328], ['1spike.dat', 0x102338]]) {
+    R.m8.set(base6); R.S.sp = 8; R.f.fill(0); let esp = regs6.esp - 0x800; esp -= 4; R.wr32(esp, 0x3ff50005);
+    setRegs({ ...regs6, eax: ptr, esp }); FN[0x35c40](); const o = getRegs().eax >>> 0;
+    const P = OB.loadObject(pak.get(name)), nv = i32(o), nf = i32(o + 4), vb = u(o + 8), fb = u(o + 12);
+    const G = { V: [], N: [], col: [], fv: [], f4: [], fn: [] };
+    for (let i = 0; i < nv; i++) { for (let k = 0; k < 3; k++) { G.V.push(fl(vb + 72 * i + 4 * k)); G.N.push(fl(vb + 72 * i + 0x18 + 4 * k)); } G.col.push(i32(vb + 72 * i + 0x30)); }
+    for (let f = 0; f < nf; f++) { for (let k = 0; k < 3; k++) { G.fv.push((u(fb + 36 * f + 4 * k) - vb) / 72); G.fn.push(fl(fb + 36 * f + 0x10 + 4 * k)); } G.f4.push(i32(fb + 36 * f + 12)); }
+    let d = (P.nv !== nv) + (P.nf !== nf);
+    for (const k of Object.keys(G)) for (let i = 0; i < G[k].length; i++) if (!Object.is(P[k][i], G[k][i])) { d++; if (process.env.V && d < 6) console.log('    ' + k + ' #' + i + ' port ' + P[k][i] + ' original ' + G[k][i]); }
+    console.log((d ? 'FAIL ' : 'ok   ') + 'loadObject 0x35c40 (' + name + ', ' + nv + ' vertices, ' + nf + ' faces): ' + d + ' values differ'); fails += d > 0;
+  }
+  process.exitCode = fails ? 1 : 0;
+}
