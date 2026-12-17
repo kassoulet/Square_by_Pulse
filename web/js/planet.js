@@ -122,3 +122,27 @@ export function plasmaGrid(G, W, t) {
     G[o] = fist(a * 256); G[o + 1] = fist(b * 256);
   }
 }
+
+// 0x30030(cam, s): the planet mesh as a wireframe, squashed by s along y: every vertex into camera space and onto the screen if farther
+// than 0.5 (a double compare here), then the three edges of every front-facing face with all corners in front as AA lines of intensity I
+export function drawPlanetWire(dst, off, M, cam, s, I, lut) {
+  const { V, C, sx, sy, fv } = M;
+  for (let i = 0; i < NV; i++) {
+    const y = f32(V[3 * i + 1] * s);
+    const dx = f32(V[3 * i] - cam[0]), dy = f32(y - cam[1]), dz = f32(V[3 * i + 2] - cam[2]);
+    const cz = f32(dy * cam[10] + dx * cam[9] + dz * cam[11]), cy = f32(dy * cam[7] + dx * cam[6] + dz * cam[8]), cx = f32(dy * cam[4] + dx * cam[3] + dz * cam[5]);
+    C[3 * i] = cx; C[3 * i + 1] = cy; C[3 * i + 2] = cz;
+    if (cz > 0.5) { const q = 230 / cz; sx[i] = fist(q * cx + 160); sy[i] = fist(f32(q) * cy + 100); }
+    else sx[i] = sy[i] = 0;
+  }
+  const p = new Int32Array(6);
+  for (let f = 0; f < NF; f++) {
+    const a = fv[3 * f], b = fv[3 * f + 1], c = fv[3 * f + 2];
+    if (!(C[3 * a + 2] > 0.5 && C[3 * b + 2] > 0.5 && C[3 * c + 2] > 0.5)) continue;
+    p[0] = sx[a]; p[1] = sy[a]; p[2] = sx[b]; p[3] = sy[b]; p[4] = sx[c]; p[5] = sy[c];
+    if (!(triSetup(p) > 0)) continue;
+    clipLine(dst, off, p[0], p[1], p[2], p[3], lut, I, SAT127);
+    clipLine(dst, off, p[4], p[5], p[2], p[3], lut, I, SAT127);
+    clipLine(dst, off, p[0], p[1], p[4], p[5], lut, I, SAT127);
+  }
+}

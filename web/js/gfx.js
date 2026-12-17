@@ -266,3 +266,32 @@ export function gstMix(dst, doff, src, soff, G) {
 export function fadMix(dst, doff, src, soff, F) {
   for (let i = 0; i < 64000; i++) dst[doff + i] = F[((((src[soff + i] >> 1) & 63) + 16) << 8) | dst[doff + i]];
 }
+// 0x2c50b: dst = F[(48 - ((src >> 2) & 31)) << 8 | dst] over 64000 bytes (F = the .fad table: the darker the source, the brighter the row)
+export function fadSubMix(dst, doff, src, soff, F) {
+  for (let i = 0; i < 64000; i++) dst[doff + i] = F[((48 - ((src[soff + i] >> 2) & 31)) << 8) | dst[doff + i]];
+}
+// 0x31888: gridMap (40x25 blocks of 8x8 into a 320-wide frame) with a third, shading coordinate w (8.8, the vertices' third int):
+// pixel = F[(w >> 8) << 8 | texel].  w is stepped like u and v but as a 16-bit value (an 8-bit fraction register plus a carry into
+// the integer byte), so it wraps at 256.  The shade is read with the texel, before the steps.
+export function gridMapShade(tex, dst, off, V, F) {
+  const rows = 25, cols = 40, vr = 3 * (cols + 1), step40 = (du, dv) => { let s = du + (dv & 0xffff) * P24; s %= P40; return s < 0 ? s + P40 : s; };
+  for (let by = 0; by < rows; by++) for (let bx = 0; bx < cols; bx++) {
+    const a = 3 * (by * (cols + 1) + bx), b = a + 3, c = a + vr, d = c + 3;
+    const du = (V[b] - V[a]) | 0, dv = (V[b + 1] - V[a + 1]) | 0, dw = (V[b + 2] - V[a + 2]) | 0;
+    const ddu = ((V[d] - V[c]) | 0) - du | 0, ddv = ((V[d + 1] - V[c + 1]) | 0) - dv | 0, ddw = ((V[d + 2] - V[c + 2]) | 0) - dw | 0;
+    let px = step40(du >> 3, dv >> 3), pw = (dw >> 3) & 0xffff;
+    const pxStep = step40(ddu >> 6, ddv >> 6), pwStep = (ddw >> 6) & 0xffff;
+    const row = step40(((V[c] - V[a]) | 0) >> 3, ((V[c + 1] - V[a + 1]) | 0) >> 3), rowW = (((V[c + 2] - V[a + 2]) | 0) >> 3) & 0xffff;
+    let X0 = (V[a + 1] & 0xffff) * P24 + 0x800000 + (V[a] & 0xffff), W0 = V[a + 2] & 0xffff;
+    let o = off + by * 8 * W + bx * 8;
+    for (let y = 0; y < 8; y++, o += W) {
+      let X = X0, w = W0;
+      for (let x = 0; x < 8; x++) {
+        dst[o + x] = F[(w & 0xff00) | tex[(X & 0xff00) | (Math.floor(X / P32) & 255)]];
+        X += px; if (X >= P40) X -= P40; w = (w + pw) & 0xffff;
+      }
+      X0 += row; if (X0 >= P40) X0 -= P40; W0 = (W0 + rowW) & 0xffff;
+      px += pxStep; if (px >= P40) px -= P40; pw = (pw + pwStep) & 0xffff;
+    }
+  }
+}

@@ -262,3 +262,36 @@ for (const F of [60, 300]) {
   }
 }
 process.exitCode = fails ? 1 : 0;
+
+// ---- scene 0x366f2's callees (gfx.js gridMapShade / fadSubMix, planet.js drawPlanetWire), on the state of rc366 at a frame ----
+for (const F of [200, 600]) {
+  const PL = await import('../web/js/planet.js'), GX = await import('../web/js/gfx.js');
+  const S6 = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(new URL('../web/assets/rc366.bin.gz', import.meta.url))))), pak); S6.frame(F);
+  const base6 = R.m8.slice(0, 0x6400000), regs6 = getRegs();
+  const dv = () => new DataView(R.m8.buffer), u = a => dv().getUint32(a, true), i32 = a => dv().getInt32(a, true);
+  const fbits = x => new Uint32Array(Float32Array.of(x).buffer)[0];
+  const rep = (name, d) => { console.log((d ? 'FAIL ' : 'ok   ') + name + ' (rc366 frame ' + F + '): ' + d + ' values differ'); fails += d > 0; };
+  const callR = (addr, regs, stack = []) => { R.S.sp = 8; R.f.fill(0); let esp = regs6.esp - 0x800; for (const v of stack) { esp -= 4; R.wr32(esp, v); } esp -= 4; R.wr32(esp, 0x3ff50005);
+    setRegs({ ...regs6, eax: regs.eax | 0, ebx: regs.ebx | 0, ecx: regs.ecx | 0, edx: regs.edx | 0, esp }); FN[addr](); };
+  const cmpB = (m, regions) => { let d = 0; for (const [a, n] of regions) for (let i = a; i < a + n; i++) if (m[i] !== R.m8[i]) { d++; if (process.env.V && d < 8) console.log('    0x' + i.toString(16) + ' port ' + m[i] + ' original ' + R.m8[i]); } return d; };
+  const back6 = u(0x10d188), ar = u(0x10ce54), T = k => ar + k * 0x10000, lut6 = u(0x10ce80), fad6 = u(0x10ce78);
+  // gridMapShade 0x31888 on the frame's grid (and on a grid with a random shade coordinate), buffer 3 into back
+  for (const rnd of [0, 1]) {
+    R.m8.set(base6); if (rnd) { let s = 12345; for (let i = 0; i < 41 * 26; i++) { s = (Math.imul(s, 1103515245) + 12345) | 0; dv().setInt32(0x12a544 + 12 * i + 8, (s >> 8) & 0xfffff, true); } }
+    const m = R.m8.slice(0, 0x6400000), G = Int32Array.from({ length: 3 * 41 * 26 }, (_, i) => i32(0x12a544 + 4 * i));
+    GX.gridMapShade(m.subarray(T(3)), m, back6, G, m.subarray(fad6)); callR(0x31888, { eax: T(3), edx: back6 });
+    rep('gridMapShade 0x31888' + (rnd ? ' (random w)' : ''), cmpB(m, [[back6, 64000]]));
+  }
+  { R.m8.set(base6); const m = R.m8.slice(0, 0x6400000); GX.fadSubMix(m, back6, m, T(2), m.subarray(fad6)); callR(0x2c50b, { eax: back6, edx: T(2), ebx: fad6 });
+    rep('fadSubMix 0x2c50b', cmpB(m, [[back6, 64000]])); }
+  // drawPlanetWire 0x30030 with a test camera and two squash factors
+  for (const [s, I, pos] of [[1, 12, [0.5, -1, -12]], [0.35, 30, [3, 2, -6]]]) {
+    R.m8.set(base6); R.m8[0x103861] = I; const CA = 0x6300000, cam = Float32Array.of(...pos, 0.96, 0, -0.28, 0, 1, 0, 0.28, 0, 0.96);
+    cam.forEach((v, i) => dv().setFloat32(CA + 4 * i, v, true));
+    const m = R.m8.slice(0, 0x6400000), M = PL.planetMesh();
+    PL.drawPlanetWire(m, back6, M, cam, f32(s), I, m.subarray(lut6)); callR(0x30030, { eax: CA }, [fbits(f32(s))]);
+    let lit = 0; for (let i = back6; i < back6 + 64000; i++) lit += m[i] !== base6[i];
+    rep('drawPlanetWire 0x30030 (s ' + s + ', ' + lit + ' pixels changed)', cmpB(m, [[back6, 64000]]));
+  }
+}
+process.exitCode = fails ? 1 : 0;
