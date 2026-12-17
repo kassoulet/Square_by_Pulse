@@ -140,7 +140,7 @@ export class Bulbs {
     for (const list of this.zb) for (let n = list.length - 1; n >= 0; n--) {
       const [o, f] = list[n], a = o.fv[3 * f], b = o.fv[3 * f + 1], c = o.fv[3 * f + 2];
       p[0] = o.sx[c]; p[1] = o.sy[c]; p[2] = o.sx[b]; p[3] = o.sy[b]; p[4] = o.sx[a]; p[5] = o.sy[a];
-      if (triSetup(p) <= 0 || !flatFill(back, FB, 0)) continue;   // 0x2b487 with ebx = 0: the face is first filled black; none on screen: skipped
+      if (triSetup(p) <= 0 || !flatFill(back, P2, 0)) continue;   // 0x2b487(back + 0xfa00, colour 0): the face is filled black in the line plane first, hiding the edges behind it; none on screen: skipped
       let I = fist((32 - (o.C[3 * a + 2] + f32(-2)) * 0.2)); I = fist(Math.abs(B) * this.g * I); if (I > 0x20) I = 0x20;
       if (I > 0 && o.tex === 1) {
         clipLine(back, P2, p[0], p[1], p[2], p[3], E.lut, I, SAT127);

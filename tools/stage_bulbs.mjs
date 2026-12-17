@@ -40,3 +40,5 @@ if (process.env.STK) { const c0 = Sc.cam; let base = -1;
   for (let a = 0x6000000; a < 0x6400000 && base < 0; a += 4) { let ok = true; for (let k = 0; k < 12 && ok; k++) ok = Object.is(fl(a + 4 * k), c0[k]); if (ok) base = a - 0x280; }
   if (base < 0) for (let a = 0x100000; a < 0x6000000 && base < 0; a += 4) { let ok = true; for (let k = 0; k < 12 && ok; k++) ok = Object.is(fl(a + 4 * k), c0[k]); if (ok) base = a - 0x280; }
   console.log('scene esp', base.toString(16), 't', fl(base + 0x630), Sc.t, 'B', fl(base + 0x62c), Sc.B, 'A', fl(base + 0x5f0), Sc.A, 'z', fl(base + 0x628), Sc.z); }
+if (process.env.ROWS) { const back = u(0x10d188); const rows = new Int32Array(200), more = new Int32Array(200); for (let i = 0; i < 64000; i++) { const a = E.back[0xa00 + 0xfa00 + i], b = R.m8[back + 0xfa00 + i]; if (a !== b) { rows[Math.floor(i / 320)]++; if (a > b) more[Math.floor(i / 320)]++; } }
+  console.log('rows', [...rows].map((v, i) => v ? i + ':' + v + '/' + more[i] : '').filter(Boolean).join(' ')); console.log('back ptr', back.toString(16), 'buf4', (u(0x10ce54) + 0x40000).toString(16)); }
