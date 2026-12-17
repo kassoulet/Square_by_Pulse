@@ -314,4 +314,48 @@ process.exitCode = fails ? 1 : 0;
     console.log((d ? 'FAIL ' : 'ok   ') + 'loadObject 0x35c40 (' + name + ', ' + nv + ' vertices, ' + nf + ' faces): ' + d + ' values differ'); fails += d > 0;
   }
   process.exitCode = fails ? 1 : 0;
+
+  // 0x360e2 transformObject: 3bulbe and 1spike at two poses (one partly nearer than z = 2), into the depth buckets
+  const fbits = x => new Uint32Array(Float32Array.of(x).buffer)[0], CA = 0x6300000;
+  const rot = (a, b) => { const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+    return Float32Array.of(ca, 0, sa, sa * sb, cb, -ca * sb, -sa * cb, sb, ca * cb); };
+  for (const [name, ptr, pos, a, b, g] of [['3bulbe.dat', 0x102308, [0.5, -0.3, 6], 0.7, 0.3, 0], ['1spike.dat', 0x102338, [0.2, 0.4, 14], -1.1, 2.2, 0.7]]) {
+    R.m8.set(base6); R.S.sp = 8; R.f.fill(0); let esp = regs6.esp - 0x800; esp -= 4; R.wr32(esp, 0x3ff50005);
+    setRegs({ ...regs6, eax: ptr, esp }); FN[0x35c40](); const o = getRegs().eax >>> 0;
+    const P = OB.loadObject(pak.get(name)), cam = Float32Array.of(0.3, -0.2, 0, 0.96, 0, -0.28, 0, 1, 0, 0.28, 0, 0.96), M = rot(a, b);
+    P.pos.set(pos); P.M.set(M); pos.forEach((v, i) => dv().setFloat32(o + 0x10 + 4 * i, v, true)); M.forEach((v, i) => dv().setFloat32(o + 0x1c + 4 * i, v, true));
+    cam.forEach((v, i) => dv().setFloat32(CA + 4 * i, v, true)); dv().setFloat32(0x131dbc, g, true);
+    const zbA = u(0x131db8); R.m8.fill(0, zbA, zbA + 0x2000);
+    const zb = OB.newBuckets(); OB.transformObject(P, cam, f32(g), zb);
+    esp = regs6.esp - 0x800; esp -= 4; R.wr32(esp, 0x3ff50005); R.S.sp = 8; R.f.fill(0);
+    setRegs({ ...regs6, eax: o, edx: CA, esp }); FN[0x360e2]();
+    const vb = u(o + 8), fb = u(o + 12); let d = 0, nvis = 0, nfz = 0;
+    const bad = (what, p, q) => { if (!Object.is(p, q)) { d++; if (process.env.V && d < 6) console.log('    ' + what + ' port ' + p + ' original ' + q); } };
+    for (let i = 0; i < P.nv; i++) {
+      const r = vb + 72 * i;
+      for (let k = 0; k < 3; k++) { bad('C' + i, P.C[3 * i + k], fl(r + 0xc + 4 * k)); bad('RN' + i, P.RN[3 * i + k], fl(r + 0x24 + 4 * k)); }
+      bad('vis' + i, P.vis[i], i32(r + 0x30)); bad('u' + i, P.u[i], i32(r + 0x34)); bad('v' + i, P.v[i], i32(r + 0x38));
+      if (P.vis[i]) { nvis++; bad('sx' + i, P.sx[i], i32(r + 0x3c)); bad('sy' + i, P.sy[i], i32(r + 0x40)); bad('zi' + i, P.zi[i], i32(r + 0x44)); }
+    }
+    for (let k = 0; k < 2048; k++) {
+      const L = []; for (let f = u(zbA + 4 * k); f; f = u(f + 0x20)) L.push((f - fb) / 36);
+      const Q = zb[k].map(e => e[1]).reverse(); nfz += Q.length;
+      if (L.join() !== Q.join()) { d++; if (process.env.V) console.log('    bucket ' + k + ' port ' + Q + ' original ' + L); }
+    }
+    console.log((d ? 'FAIL ' : 'ok   ') + 'transformObject 0x360e2 (' + name + ', ' + nvis + '/' + P.nv + ' vertices projected, ' + nfz + ' faces bucketed): ' + d + ' values differ'); fails += d > 0;
+  }
+  // 0x2696d ellipsoidGrid: the room grid from two camera positions (the scene's sx = sz = 0x3991a2b4, k = 28.75)
+  for (const [pos, s1, w] of [[[1, -0.5, 2], 1 / 64, 0.8], [[-20, 3, 30], 1 / 400, 0.35], [[75, 0, -10], 1 / 100, 1]]) {
+    R.m8.set(base6); const cam = Float32Array.of(...pos, 0.96, 0, -0.28, 0.1, 0.99, 0, 0.28, -0.05, 0.96), LA = 0x6300100;
+    const L = Float32Array.of(0.6, -0.64, 0.48, -0.8, 0, 0.6, 0, 0.6, -0.8);
+    cam.forEach((v, i) => dv().setFloat32(CA + 4 * i, v, true)); L.forEach((v, i) => dv().setFloat32(LA + 4 * i, v, true));
+    const s0 = new Float32Array(new Uint32Array([0x3991a2b4]).buffer)[0], G = new Int32Array(41 * 26 * 3);
+    OB.ellipsoidGrid(G, cam, L, s0, f32(s1), s0, f32(28.75), f32(w));
+    let esp = regs6.esp - 0x800; for (const v of [fbits(w), 0x41e60000, 0, 0x3991a2b4, fbits(s1), 0x3991a2b4]) { esp -= 4; R.wr32(esp, v); }
+    esp -= 4; R.wr32(esp, 0x3ff50005); R.S.sp = 8; R.f.fill(0); setRegs({ ...regs6, eax: CA, edx: LA, esp }); FN[0x2696d]();
+    let d = 0, lit = 0; for (let i = 0; i < G.length; i++) { const q = i32(0x12a544 + 4 * i); if (i % 3 === 2 && q > 0x1000) lit++;
+      if (G[i] !== q) { d++; if (process.env.V && d < 6) console.log('    #' + i + ' port ' + G[i] + ' original ' + q); } }
+    console.log((d ? 'FAIL ' : 'ok   ') + 'ellipsoidGrid 0x2696d (camera ' + pos + ', ' + lit + ' lit cells): ' + d + ' values differ'); fails += d > 0;
+  }
+  process.exitCode = fails ? 1 : 0;
 }
