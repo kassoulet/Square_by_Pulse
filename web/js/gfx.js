@@ -295,3 +295,31 @@ export function gridMapShade(tex, dst, off, V, F) {
     }
   }
 }
+
+// 0x2c439: dst = T[src << 8 | dst] over 64000 bytes (T = a 256x256 table)
+export function srcTableMix(dst, doff, src, soff, T) {
+  for (let i = 0; i < 64000; i++) dst[doff + i] = T[(src[soff + i] << 8) | dst[doff + i]];
+}
+
+// 0x1d291(r, g, b): the palette entry nearest to (r, g, b) / 32 (components clamped to 0..63), by the sum of squared differences
+// (the squares table after the edge table); the first of equal distances, and the search stops at an exact match
+export function nearestColour(pal, r, g, b) {
+  const q = v => Math.min(v < 0 ? 0 : v >> 5, 63);
+  r = q(r); g = q(g); b = q(b);
+  let best = 0, bd = 0x7fffffff;
+  for (let i = 0; i < 256; i++) {
+    const d = (pal[3 * i] - r) ** 2 + (pal[3 * i + 1] - g) ** 2 + (pal[3 * i + 2] - b) ** 2;
+    if (d < bd) { best = i; bd = d; if (d === 0) return i; }
+  }
+  return best;
+}
+
+// 0x24331 / 0x24362: set a pixel of back to 0xff / test whether it is 0xff (outside 320x200: nothing / false)
+export function markPixel(back, off, x, y) { if (x >= 0 && y >= 0 && x < 320 && y < 200) back[off + y * 320 + x] = 0xff; }
+export function isMarked(back, off, x, y) { return x >= 0 && y >= 0 && x < 320 && y < 200 && back[off + y * 320 + x] === 0xff; }
+
+// 0x21557(x, y): trunc(trunc((x + 0.2) * 60) - y * 0.55) clamped to 1..127 (float arguments, x87 at double precision)
+export function shadeIndex(x, y) {
+  const v = Math.trunc((x + 0.2) * 60), r = Math.trunc(v - y * 0.55);
+  return r > 127 ? 127 : r < 1 ? 1 : r;
+}

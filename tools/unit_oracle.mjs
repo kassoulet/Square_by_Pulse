@@ -359,3 +359,43 @@ process.exitCode = fails ? 1 : 0;
   }
   process.exitCode = fails ? 1 : 0;
 }
+
+// ---- scene 0x243a9's first callees (rle.js, gfx.js srcTableMix / nearestColour / shadeIndex / markPixel / isMarked), on the state of rc243 at a frame ----
+{
+  const F = 20, G = await import('../web/js/gfx.js'), RL = await import('../web/js/rle.js');
+  const S3 = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(new URL('../web/assets/rc243.bin.gz', import.meta.url))))), pak); S3.frame(F);
+  const base3 = R.m8.slice(0, 0x6400000), regs3 = getRegs(), u = a => R.rd32(a) >>> 0, bk = u(0x10d188), ar = u(0x10ce54);
+  let fails = 0;
+  const rep = (name, d) => { console.log((d ? 'FAIL ' : 'ok   ') + name + ' (rc243 frame ' + F + '): ' + d + ' values differ'); fails += d > 0; };
+  const call = (addr, regs, stack = []) => { let esp = regs3.esp - 0x800; for (const v of stack) { esp -= 4; R.wr32(esp, v); } esp -= 4; R.wr32(esp, 0x3ff50005);
+    R.S.sp = 8; R.f.fill(0); setRegs({ ...regs3, eax: regs.eax | 0, ebx: regs.ebx | 0, ecx: regs.ecx | 0, edx: regs.edx | 0, esp }); FN[addr](); return getRegs().eax | 0; };
+  const diff = (m, a, n) => { let d = 0; for (let i = a; i < a + n; i++) d += m[i] !== R.m8[i]; return d; };
+  // a test image with runs of 0xfd..0xff (long and short) between literal stretches, then encode / decode both ways
+  const img = new Uint8Array(64000); { let s = 12345; for (let i = 0; i < 64000; i++) { s = (Math.imul(s, 1103515245) + 12345) >>> 0; const r = s >>> 24;
+    img[i] = (i % 5000) < 700 ? 0xff : (i % 3000) < 40 ? 0xfd + (i >> 12) % 3 : r < 8 ? 0xfe : r % 0xfd; } }
+  const SRC = ar, ENC = ar + 0x20000, DST = ar + 0x50000;
+  R.m8.set(base3); R.m8.set(img, SRC); let m = R.m8.slice(0, 0x6400000);
+  call(0x2eb61, { eax: ENC, edx: SRC }); const end = RL.rleEncode(m, ENC, m, SRC);
+  rep('rleEncode 0x2eb61 (' + (end - ENC) + ' bytes)', diff(m, ENC, 0x20000));
+  const enc = R.m8.slice(ENC, end); R.m8.set(base3); R.m8.set(enc, ENC); m = R.m8.slice(0, 0x6400000);
+  call(0x2ebdd, { eax: DST, edx: ENC }); RL.rleDecode(m, DST, m, ENC);
+  let lost = 0; for (let i = 0; i < 64000; i++) lost += img[i] < 0xfd && m[DST + i] !== img[i];
+  rep('rleDecode 0x2ebdd (' + lost + ' literal bytes not restored)', diff(m, DST, 64000) + lost);
+  R.m8.set(base3); m = R.m8.slice(0, 0x6400000);
+  call(0x2c439, { eax: bk, edx: ar + 0x10000 }); G.srcTableMix(m, bk, m, ar + 0x10000, m.subarray(ar + 0x60000));
+  rep('srcTableMix 0x2c439', diff(m, bk, 64000));
+  let d = 0, n = 0;
+  for (const [r, g, b] of [[0, 0, 0], [2047, 2047, 2047], [-40, 900, 3000], [1000, 300, 64], [513, 1500, 777], [31, 32, 33], [9999, -1, 1200]]) {
+    R.m8.set(base3); const q = call(0x1d291, { eax: r, edx: g, ebx: b }) & 0xff; d += q !== G.nearestColour(base3.subarray(0x10ce88), r, g, b); n++; }
+  rep('nearestColour 0x1d291 (' + n + ' colours)', d);
+  d = 0; n = 0; const fb = v => new Uint32Array(Float32Array.of(v).buffer)[0];
+  for (const x of [-0.2, 0, 0.13, 0.5, 1, 2.2, -1]) for (const y of [0, 10, 33.3, 100, -50]) {
+    R.m8.set(base3); const q = call(0x21557, {}, [fb(y), fb(x)]); d += q !== G.shadeIndex(f32(x), f32(y)); n++; }
+  rep('shadeIndex 0x21557 (' + n + ' pairs)', d);
+  d = 0; n = 0;
+  for (const [x, y] of [[0, 0], [319, 199], [320, 5], [-1, 5], [5, 200], [160, 100]]) {
+    R.m8.set(base3); m = R.m8.slice(0, 0x6400000); call(0x24331, { eax: x, edx: y }); G.markPixel(m, bk, x, y); d += diff(m, bk, 64000);
+    const q = call(0x24362, { eax: x, edx: y }) & 0xff; d += q !== +G.isMarked(m, bk, x, y); n++; }
+  rep('markPixel/isMarked 0x24331/0x24362 (' + n + ' points)', d);
+  process.exitCode = process.exitCode || (fails ? 1 : 0);
+}
