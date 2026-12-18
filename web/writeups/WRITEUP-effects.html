@@ -6,6 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
   <title>SQUARE - effects (inventory, not yet ported)</title>
   <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
     code{white-space: pre-wrap;}
     span.smallcaps{font-variant: small-caps;}
     div.columns{display: flex; gap: min(4vw, 1.5em);}
@@ -100,16 +103,14 @@ run from the recompiled original code (session 6)</h2>
 shown 320x480 on a 4:3 screen) and the <strong>dune</strong> scene
 (0x338a5, 3:28-3:32: the texture dunetex.raw scaled by a double, a ramp,
 noise 0x1e27a and the radial blur 0x2a8e8, palette crossfade by the ISR)
-are not ported to hand-written effects: the player runs their original
-code translated to JS (<code>web/js/sqr.gen.mjs</code>) frame by frame,
-on a 43-51 KB entry snapshot and the original SQUARE.PAK. The result
-matches the original's frames bit for bit (749 of 752 flips; the DAC
-palette writes are identical) but it is not an understanding of the
-effect: for the portrait scene the per-pixel loop 0x29ea8
-(<code>dst[i] = lut[(((a[i]&lt;&lt;2)+b[i])&lt;&lt;8)+c[i]]</code> with
-a random row offset, then the line drawer 0x2c25b and the blend 0x31c33
-for the title) was what cost the 70-90 ms per frame in JS; it, the
-4-neighbour blur and the blend are now hand-written JS patches
-(re/patches.env), 8 ms per frame.</p>
+were first run as the original code translated to JS; they are now
+hand-written modules (<code>web/js/scenes/plasma.js</code>,
+<code>web/js/scenes/dune.js</code>) like every other scene, and the
+translation (<code>re/rc/</code>) is kept offline only, as the oracle
+the port is diffed against. In the portrait scene the per-pixel loop
+0x29ea8 is
+<code>dst[i] = lut[(((a[i]&lt;&lt;2)+b[i])&lt;&lt;8)+c[i]]</code> with a
+random row offset, then the line drawer 0x2c25b and the blend 0x31c33
+draw the title.</p>
 </body>
 </html>

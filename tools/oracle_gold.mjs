@@ -1,5 +1,5 @@
 // Golden frames and entry state for tools/port_test.mjs from a recompiled-scene asset (offline oracle, no Unicorn run):
-//   node tools/oracle_gold.mjs web/assets/rcXXX.bin.gz OUTDIR [N]
+//   node tools/oracle_gold.mjs re/rc/assets/rcXXX.bin.gz OUTDIR [N]
 // Writes OUTDIR/fNNNN.bin (presented buffer, NNNN = 2n for flip n), OUTDIR/dac.json ([tag, port, value]; writes before flip n are tagged 2n,
 // so port_test's "tags <= 2n" rule shows them with flip n), and OUTDIR/entry.json + entry.bin in re/entry_state.py's format, read from the
 // asset's memory at the scene entry.  The assets were checked frame by frame (pixels + DAC) against the PC53 Unicorn goldens in session 15,
@@ -8,8 +8,8 @@
 // Also OUTDIR/postrace.json: (tick, song position) at each flip.  For a JUMP-capture asset (rc2ed, rc338: the scene started at tick 0 while the
 // music player ran at its real place) the positions do not follow xm_times.json exactly; port_test then feeds them to the port (env POS=gold).
 import fs from 'fs'; import zlib from 'zlib';
-import * as R from '../web/js/x86rt.mjs';
-import { RcScene, unpackInit } from '../web/js/rcscene.mjs'; import { pakOpen } from '../web/js/pak.js';
+import * as R from '../re/rc/x86rt.mjs';
+import { RcScene, unpackInit } from '../re/rc/rcscene.mjs'; import { pakOpen } from '../web/js/pak.js';
 const [initf, out, N = 1e9] = process.argv.slice(2); fs.mkdirSync(out, { recursive: true });
 const here = p => new URL('../web/assets/' + p, import.meta.url);
 RcScene.ext['zebou.lzw'] = new Uint8Array(fs.readFileSync(here('ZEBOU.LZW'))); RcScene.ext['people.lzw'] = new Uint8Array(fs.readFileSync(here('PEOPLE.LZW')));

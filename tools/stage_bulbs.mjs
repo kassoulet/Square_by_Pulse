@@ -2,13 +2,13 @@ import fs from 'fs'; import zlib from 'zlib';
 // Scene 0x366f2 (web/js/scenes/bulbs.js, partial port): compare the port's state with the oracle's after flip N: the room grid, the
 // objects' transformed vertices, rand seed, buffers, palette.  Usage: node tools/stage_bulbs.mjs N G  (G = oracle_gold.mjs output of rc366)
 const P = new URL('../', import.meta.url).pathname;
-const R = await import(P+'web/js/x86rt.mjs');
-const { RcScene, unpackInit } = await import(P+'web/js/rcscene.mjs'); const { pakOpen } = await import(P+'web/js/pak.js');
+const R = await import(P+'re/rc/x86rt.mjs');
+const { RcScene, unpackInit } = await import(P+'re/rc/rcscene.mjs'); const { pakOpen } = await import(P+'web/js/pak.js');
 const { Engine } = await import(P+'web/js/engine.js'); const { loadEntry } = await import(P+'tools/entry.mjs');
 const { Bulbs } = await import(P+'web/js/scenes/bulbs.js');
 const n = +process.argv[2];
 const pak = pakOpen(new Uint8Array(fs.readFileSync(P+'web/assets/SQUARE.PAK')));
-const S = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(P+'web/assets/rc366.bin.gz')))), pak); S.frame(n);
+const S = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(P+'re/rc/assets/rc366.bin.gz')))), pak); S.frame(n);
 const G = process.argv[3];
 const xm = JSON.parse(fs.readFileSync(P+'web/assets/xm_times.json'));
 const E = new Engine(xm, pak, {}); loadEntry(E, G + '/entry');

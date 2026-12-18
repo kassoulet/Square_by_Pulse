@@ -1,5 +1,5 @@
-// Check web/js/rcscene.mjs (the browser driver) against the golden frames: node tools/rc_scene_test.mjs INIT.bin.gz GOLDDIR [frames=40]  (frame n of the driver = golden file 2n)
-import fs from 'fs'; import zlib from 'zlib'; import {RcScene, unpackInit} from '../web/js/rcscene.mjs'; import {pakOpen} from '../web/js/pak.js';
+// Check re/rc/rcscene.mjs (the browser driver) against the golden frames: node tools/rc_scene_test.mjs INIT.bin.gz GOLDDIR [frames=40]  (frame n of the driver = golden file 2n)
+import fs from 'fs'; import zlib from 'zlib'; import {RcScene, unpackInit} from '../re/rc/rcscene.mjs'; import {pakOpen} from '../web/js/pak.js';
 const [initf, gd, N = 40] = process.argv.slice(2);
 RcScene.ext['zebou.lzw'] = new Uint8Array(fs.readFileSync(new URL('../web/assets/ZEBOU.LZW', import.meta.url)));
 RcScene.ext['people.lzw'] = new Uint8Array(fs.readFileSync(new URL('../web/assets/PEOPLE.LZW', import.meta.url)));   // host files next to the EXE (not in the PAK)

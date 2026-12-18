@@ -6,6 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
   <title>SQUARE - asm notes (so far)</title>
   <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
     code{white-space: pre-wrap;}
     span.smallcaps{font-variant: small-caps;}
     div.columns{display: flex; gap: min(4vw, 1.5em);}
@@ -53,6 +56,9 @@ id="toc-square---asm-notes-so-far">SQUARE - asm notes (so far)</a>
 <li><a href="#static-recompilation-of-the-scenes-session-6"
 id="toc-static-recompilation-of-the-scenes-session-6">Static
 recompilation of the scenes (session 6)</a></li>
+<li><a href="#hot-loops-replaced-by-javascript-session-15"
+id="toc-hot-loops-replaced-by-javascript-session-15">Hot loops replaced
+by JavaScript (session 15)</a></li>
 </ul></li>
 </ul>
 </nav>
@@ -84,22 +90,58 @@ the original machine code into JavaScript: an <code>objdump</code>
 listing of the PMODE/W flat image becomes one JS function per x86
 function (a <code>for(;;) switch(pc)</code> per function), the registers
 and flags are module variables, memory is a flat 128 MB
-<code>DataView</code> and the x87 stack lives in
-<code>web/js/x86rt.mjs</code>. The x87 control word of this demo selects
-24-bit precision, so every add/sub/mul/div/sqrt is rounded to float32
-(found earlier from the blur argument 0.9199999571); <code>fist</code>
-rounds to nearest even, the chop-<code>frndint</code> helper truncates.
-Hardware and libc are replaced by a few natives: the present routines
-grab the 320x200 / 320x240 / 320x480 index buffer and then play the
-harness's two 60 Hz ISR ticks (the type-1 callbacks of the registry,
-among them the palette crossfade 0x260d5 that rewrites all 768 DAC
-values every tick), the poll 0x1ca79(0) hands out the song position and
-runs the type-0 callbacks once per elapsed tick, files are read from the
-PAK, malloc is a bump allocator. The scene runs on a snapshot that holds
-only the 0.35-0.39 MB of memory it reads (found by zeroing chunks of the
-dump until the output changed). The recompiled opening scene (0x29a81)
-and the dune scene (0x338a5) reproduce the Unicorn run bit for bit on
-749 of 752 flips (see re/NOTES.md Session 6 for the three
-exceptions).</p>
+<code>DataView</code> and the x87 stack lives in the runtime module next
+to it (<code>re/rc/</code>, an offline reference: the player runs the
+readable port). The x87 runs with the control word the C start-up loads,
+0x127f: 53-bit precision, round to nearest, so the x87 arithmetic is
+plain JavaScript double arithmetic (only stores to float32 round).
+(Sessions 6-14 modelled 24-bit precision: that came from emulator
+snapshots that lost the control word, after which Unicorn reported 0 and
+switched to 24 bits; see re/NOTES.md session 15.) <code>fist</code>
+rounds to nearest even, the chop-<code>frndint</code> helper
+(<code>__CHP</code>, 0x3b700) saves the control word, sets
+round-toward-zero, <code>frndint</code>, and restores it. Hardware and
+libc are replaced by a few natives: the present routines grab the
+320x200 / 320x240 / 320x480 index buffer and then play the harness's two
+60 Hz ISR ticks (the type-1 callbacks of the registry, among them the
+palette crossfade 0x260d5 that rewrites all 768 DAC values every tick),
+the poll 0x1ca79(0) hands out the song position and runs the type-0
+callbacks once per elapsed tick, files are read from the PAK, malloc is
+a bump allocator. The scene runs on a snapshot that holds only the
+0.35-0.39 MB of memory it reads (found by zeroing chunks of the dump
+until the output changed). The recompiled opening scene (0x29a81) and
+the dune scene (0x338a5) reproduce the Unicorn run bit for bit on 749 of
+752 flips (see re/NOTES.md Session 6 for the three exceptions).</p>
+<h2 id="hot-loops-replaced-by-javascript-session-15">Hot loops replaced
+by JavaScript (session 15)</h2>
+<p>The recompiled code is exact but slow where the original is a tight
+asm loop, so a few loops are written by hand from the listing and
+checked against the same golden frames:</p>
+<ul>
+<li><strong>0x2bb83 / 0x2bcfc, grid texture mapper</strong>: the screen
+is cut into 8x8 blocks; per block the u/v deltas of the four corner
+vertices (12-byte vertices, 41 or 33 per row) are turned into one 32-bit
+step register whose top byte is the v fraction and whose carry ripples
+into the 8-bit v integer through <code>add edx,ebp / adc bl,cl</code>
+pairs. The texel address is simply <code>bh = u</code>,
+<code>bl = v</code> inside a 64 KB aligned texture: no multiply at
+all.</li>
+<li><strong>0x2ae2f span loop</strong>: textured and shaded spans
+written two pixels per 16-bit store; the low bit of the pixel count is
+parked in bit 0 of the u-fraction register (<code>shr [esp],1</code>
+then <code>adc esi,0</code>) and tested after the loop to draw the odd
+last pixel.</li>
+<li><strong>0x2c1bb</strong>: a 5-point smoothing of a 320-wide plane,
+four pixels per dword; the first add of each group has no
+<code>adc</code>, so its carry is lost - the JS keeps that quirk.</li>
+<li><strong>0x38938</strong>: the people scene's 8x8 integer IDCT (the
+same arithmetic as <code>web/js/dct.js</code>). A trap found on the way:
+the Watcom <code>sqrt()</code> wrapper does <code>ftst</code> first and
+sends negative <em>and NaN</em> arguments to the math error handler,
+which returns 0.0. A scene (the second 0x32a9a call) normalises a vector
+made from uninitialised stack data, gets NaN, and relies on sqrt(NaN) =
+0 to fall back to (1,0,0); <code>Math.sqrt</code> returns NaN and the
+whole camera went NaN.</li>
+</ul>
 </body>
 </html>

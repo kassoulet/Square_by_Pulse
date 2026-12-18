@@ -1,13 +1,13 @@
 // node tools/stale_data.mjs > web/js/staledata.js : bytes the original reads without having written them (stale heap and stack contents of the
-// original run), read from the recompiled scenes (offline oracle, web/assets/rc*.bin.gz).  Data, not code.
+// original run), read from the recompiled scenes (offline oracle, re/rc/assets/rc*.bin.gz).  Data, not code.
 //  - WORD_EDGES (greets 0x28f64): each 512x64 word bitmap is a Watcom heap block (malloc 0x3b4bb: header 0x8009 before the data, 4 stale bytes
 //    after it), and the horizontal blur 0x2bac6 reads up to 32 bytes before row 0 and past row 63: block headers, stale data and neighbouring
 //    blocks.  Read after the scene's first flip.
 //  - BRAIN_UP (brain 0x32a9a, first and second call): the camera's up vector is a local the scene never initialises before its first cross
 //    product: 12 bytes at entry esp - 0x16c, read at the scene entry.
 import fs from 'fs'; import zlib from 'zlib';
-import * as R from '../web/js/x86rt.mjs';
-import { RcScene, unpackInit } from '../web/js/rcscene.mjs'; import { pakOpen } from '../web/js/pak.js';
+import * as R from '../re/rc/x86rt.mjs';
+import { RcScene, unpackInit } from '../re/rc/rcscene.mjs'; import { pakOpen } from '../web/js/pak.js';
 const A = p => new URL('../web/assets/' + p, import.meta.url), pak = pakOpen(new Uint8Array(fs.readFileSync(A('SQUARE.PAK'))));
 const open = f => { const I = unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(A(f))))); return [I, new RcScene(I, pak)]; };
 const hexOf = (a, n) => Buffer.from(R.m8.slice(a, a + n)).toString('hex');

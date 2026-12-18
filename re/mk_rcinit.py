@@ -1,5 +1,5 @@
 """mk_rcinit.py FLAT.bin GOLDDIR OUT.bin.gz ENTRY a-b[,a-b...]: pack the entry state of a recompiled scene (registers, stack, optional env MAL=json (and PC53=1: the scene runs with the x87 at 53-bit precision, the demo's real control word 0x127f) of the guest's malloc results [[size,addr,hdr]..] replayed by x86rt.malloc, the memory ranges it needs, the guest's song position per tick)
-for web/js/rcscene.mjs.  FLAT.bin = re/snap2flat.py of the snapshot; GOLDDIR = re/rc_gold.py capture.  Layout (gzip): u32 header length, JSON header, then stack bytes and the ranges."""
+for re/rc/rcscene.mjs.  FLAT.bin = re/snap2flat.py of the snapshot; GOLDDIR = re/rc_gold.py capture.  Layout (gzip): u32 header length, JSON header, then stack bytes and the ranges."""
 import sys,json,gzip,struct,os
 flat,gd,out,entry,rng=sys.argv[1:6]
 d=open(flat,'rb').read(); meta=json.load(open(gd+'/meta.json')); inp=json.load(open(gd+'/inputs.json')); stack=open(gd+'/stack.bin','rb').read()

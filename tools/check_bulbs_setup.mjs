@@ -2,11 +2,11 @@ import fs from 'fs'; import zlib from 'zlib';
 // Scene 0x366f2 set-up check: the six object pairs of web/js/scenes/bulbs.js makePairs (position + matrix) against the oracle's
 // objects found in memory after its first frame.  Usage: node tools/check_bulbs_setup.mjs
 const P = new URL('../', import.meta.url).pathname;
-const R = await import(P+'web/js/x86rt.mjs');
-const { RcScene, unpackInit } = await import(P+'web/js/rcscene.mjs'); const { pakOpen } = await import(P+'web/js/pak.js');
+const R = await import(P+'re/rc/x86rt.mjs');
+const { RcScene, unpackInit } = await import(P+'re/rc/rcscene.mjs'); const { pakOpen } = await import(P+'web/js/pak.js');
 const B = await import(P+'web/js/scenes/bulbs.js');
 const pak = pakOpen(new Uint8Array(fs.readFileSync(P+'web/assets/SQUARE.PAK')));
-const S = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(P+'web/assets/rc366.bin.gz')))), pak);
+const S = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(P+'re/rc/assets/rc366.bin.gz')))), pak);
 const dv = new DataView(R.m8.buffer);
 const E = { seed: dv.getUint32(0x1087a0, true), rand() { this.seed = (Math.imul(this.seed, 0x41c64e6d) + 0x3039) >>> 0; return (this.seed >>> 16) & 0x7fff; } };
 

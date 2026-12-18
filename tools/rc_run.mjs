@@ -1,6 +1,6 @@
-// Recompiler check: run a statically recompiled scene (ENTRY=hex, default 338a5; web/js/sqr.gen.mjs, made by re/x86js.py) on the snapshot memory and diff every presented frame
+// Recompiler check: run a statically recompiled scene (ENTRY=hex, default 338a5; re/rc/sqr.gen.mjs, made by re/x86js.py) on the snapshot memory and diff every presented frame
 // and the DAC palette against the guest capture of re/rc_gold.py.   node tools/rc_run.mjs FLAT.bin GOLDDIR [maxFrames]
-import fs from 'fs'; import * as R from '../web/js/x86rt.mjs'; import {FN, setRegs} from '../web/js/sqr.gen.mjs'; import {pakOpen} from '../web/js/pak.js';
+import fs from 'fs'; import * as R from '../re/rc/x86rt.mjs'; import {FN, setRegs} from '../re/rc/sqr.gen.mjs'; import {pakOpen} from '../web/js/pak.js';
 const [flat, gd, maxF = 1e9] = process.argv.slice(2), J = n => JSON.parse(fs.readFileSync(gd + '/' + n));
 if (process.env.PC53) R.setPC53(true);
 R.m8.set(fs.readFileSync(flat)); if (process.env.MAL) R.MS.q = JSON.parse(fs.readFileSync(process.env.MAL));

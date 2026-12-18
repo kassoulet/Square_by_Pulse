@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SQUARE - Pulse, JS port (work in progress)</title>
+<title>SQUARE - Pulse, JS port</title>
 <style>
 :root{--bg:#0b0b10;--fg:#d8d8e0;--ac:#6fd0a0}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh}
@@ -11,43 +11,38 @@ canvas{width:100%;height:100%;display:block;image-rendering:pixelated}
 button{background:#1d1d28;color:var(--fg);border:1px solid #444;border-radius:4px;padding:6px 12px;cursor:pointer;font:inherit}
 #seek{flex:1;min-width:160px;accent-color:var(--ac)}a{color:var(--ac)}p{max-width:640px;margin:4px 12px}
 </style></head><body>
-<h1>SQUARE</h1><small>Pulse (pLsE), 1998 - recompiled original code (real port in progress)</small>
-<p class="wip" style="border:1px solid #c90;padding:.5em .8em;margin:.8em 0"><b>Work in progress:</b> this player still runs a <i>mechanical translation</i> of the original machine code (one line of JavaScript per x86 instruction), not a real port. A readable JavaScript port, effect by effect, is being written and will replace it; the translation is kept only as a reference to check the port against.</p>
+<h1>SQUARE</h1><small>Pulse (pLsE), 1998 - JavaScript port</small>
+
 
 <div id="stage"><canvas id="c" width="320" height="200"></canvas></div>
 <div id="bar"><button id="pp">Play</button><button id="b5">-5s</button><input id="seek" type="range" min="0" max="263" step="1" value="0" aria-label="Seek"><button id="f5">+5s</button><span id="tm">0:00 / 4:23</span></div>
-<p>Every scene runs the original's own machine code, statically recompiled to JavaScript (<code>re/x86js.py</code>) and stepped frame by frame from a small snapshot of the program's memory at the scene's start plus the original <code>SQUARE.PAK</code>. Each scene was compared frame by frame against the original run in an emulator (Unicorn) with the x87 FPU in the demo's real mode (control word 0x127f): see the README for what is exact. Some scenes need more than the 33 ms a frame has, so the picture can lag the music there; it catches up at the next scene. Seeking replays from the nearest checkpoint. The 320x200 (and 320x480) frames are shown at 4:3, as the original's pixels are not square; the music is the original <code>SQUADEMO.XM</code> through libopenmpt.</p>
+<p id="rc" style="font-size:12px;opacity:.7"></p>
+<p>A readable JavaScript port of the demo, effect by effect (<code>js/scenes/</code>, one module per scene), rendered in real time in a worker as the music plays: no frames are stored. Each scene was compared frame by frame with the original run (emulated, x87 in the demo's real mode, control word 0x127f): see the README for what is exact. Seeking restores the state saved at the start of the scene the time falls in and replays from there (the picture waits meanwhile). The 320x200 (and 320x480) frames are shown at 4:3, as the original's pixels are not square; the music is the original <code>SQUADEMO.XM</code> through libopenmpt, not the demo's own player.</p>
 <script type="module">
+// The readable port (js/demo.js) runs in a worker (js/worker.js) that computes the frame the clock maps to: frame k is shown at
+// k/30 s (every flip is followed by two 60 Hz timer ticks, engine.js), the music time the original reads its song position at.
 const $=id=>document.getElementById(id),c=$('c').getContext('2d');c.fillStyle='#000';c.fillRect(0,0,320,200);c.fillStyle='#888';c.font='16px sans-serif';c.textAlign='center';c.fillText('press Play',160,100);
-const xm=await (await fetch('assets/xm_times.json')).json(),dur=xm.length;$('seek').max=Math.floor(dur);
+const xm=await (await fetch('assets/xm_times.json')).json();let lastFrame=7890,dur=Math.min(xm.length,(lastFrame+1)/30);$('seek').max=Math.floor(dur);
 const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 let cp,ac,playing=false,t0=0,w0=0,started=false;const now=()=>performance.now()/1000,cur=()=>playing?Math.min(dur,t0+now()-w0):t0;
-async function init(){if(started)return;started=true;const {ChiptuneJsPlayer}=await import('./vendor/chiptune3.js');ac=new AudioContext();cp=new ChiptuneJsPlayer({context:ac,repeatCount:0});cp.gain.connect(ac.destination);await new Promise(r=>cp.onInitialized(r));cp.play(await (await fetch('assets/music/SQUADEMO.XM')).arrayBuffer());playing=true;t0=0;w0=now();}
-let ready=false;
-async function pp(){if(!ready)return;if(!started){await init();}else if(playing){t0=cur();playing=false;cp.pause();}else{cp.unpause();w0=now();playing=true;}$('pp').textContent=playing?'Pause':'Play';}
-function seek(t){if(!started)return;t=Math.max(0,Math.min(dur-.01,t));t0=t;w0=now();cp.setPos(t);}
+async function init(){if(started)return;started=true;const {ChiptuneJsPlayer}=await import('./vendor/chiptune3.js');ac=new AudioContext();cp=new ChiptuneJsPlayer({context:ac,repeatCount:0});cp.gain.connect(ac.destination);await new Promise(r=>cp.onInitialized(r));cp.play(music);playing=true;t0=0;w0=now();}
+let ready=false,music=null;
+async function pp(){if(!ready||!music)return;if(!started){await init();}else if(playing){t0=cur();playing=false;cp.pause();}else{cp.unpause();w0=now();playing=true;}$('pp').textContent=playing?'Pause':'Play';}
+function seek(t){t=Math.max(0,Math.min(dur-.01,t));t0=t;w0=now();if(cp)cp.setPos(Math.min(t,xm.length-.01));draw(t);}
 $('pp').onclick=pp;$('b5').onclick=()=>seek(cur()-5);$('f5').onclick=()=>seek(cur()+5);$('seek').oninput=e=>seek(+e.target.value);
 addEventListener('keydown',e=>{if(e.key==='p'||e.key===' '){e.preventDefault();pp();}if(e.key==='ArrowLeft')seek(cur()-5);if(e.key==='ArrowRight')seek(cur()+5);});
-// ---- recompiled scenes: the ORIGINAL code of each scene statically recompiled to JS (re/x86js.py -> js/sqr.gen.mjs) running on an entry snapshot (assets/rc*.bin.gz, header pc:53 = x87 at 53-bit precision)
-// and the original PAK; driver js/rcscene.mjs (steps to each flip, checkpoints for seeking, time-budgeted so the UI stays alive: the picture may lag the music).
-// T = scene start (s, the music clock of the harness), N = flips (30 per second: 2 ticks of 60 Hz per flip). Golden results per scene: README / re/NOTES.md session 15.
-const RCS=[{T:0,N:632,rows:480,a:'rc29'},{T:21.07,N:941,rows:200,a:'rc366'},{T:52.43,N:630,rows:200,a:'rc305'},{T:73.43,N:157,rows:200,a:'rc1fa'},{T:78.67,N:656,rows:200,a:'rc2ed'},{T:100.57,N:245,rows:200,a:'rc31f'},{T:108.73,N:722,rows:200,a:'rc28f'},{T:132.80,N:1138,rows:200,a:'rc243'},{T:170.73,N:301,rows:200,a:'rc34'},{T:180.77,N:329,rows:200,a:'rc33b'},{T:191.73,N:242,rows:200,a:'rc32a'},{T:199.80,N:240,rows:200,a:'rc2f4'},{T:207.8,N:120,rows:200,a:'rc338'},{T:211.80,N:133,rows:200,a:'rc32b'},{T:216.23,N:1403,rows:200,a:'rc390'}];let pkB=null;
-async function rcInit(s){s.st=1;const [{RcScene,unpackInit},{pakOpen:po}]=await Promise.all([import('./js/rcscene.mjs'),import('./js/pak.js')]);
- const gz=async u=>new Uint8Array(await new Response((await fetch(u)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
- RcScene.ext['zebou.lzw']||=new Uint8Array(await (await fetch('assets/ZEBOU.LZW')).arrayBuffer());if(s.a==='rc390')RcScene.ext['people.lzw']||=new Uint8Array(await (await fetch('assets/PEOPLE.LZW')).arrayBuffer());pkB||=po(new Uint8Array(await (await fetch('assets/SQUARE.PAK')).arrayBuffer()));s.RC=new RcScene(unpackInit(await gz('assets/'+s.a+'.bin.gz')),pkB);s.img=c.createImageData(320,s.rows);s.st=2;}
-function drawRc(s,t){if(!s.st){rcInit(s);return;}if(s.st!==2)return;const n=Math.min(s.N-1,Math.floor((t-s.T)*30));
- if(s.RC.frame(n,40)||s.RC.n>=0){if(c.canvas.height!==s.rows)c.canvas.height=s.rows;s.RC.rgba(s.img.data);c.putImageData(s.img,0,0);}}
-// preload before Play is allowed (so nothing loads while the demo runs): the recompiled scenes (import of sqr.gen.mjs, rc*.bin.gz, PAK) and the music module
-{const pb=$('pp'),ppTxt=pb.textContent;let n=0;const jobs=[...RCS.map(s=>rcInit(s)),fetch('assets/music/SQUADEMO.XM').then(r=>r.arrayBuffer())],N=jobs.length;pb.textContent='Loading 0/'+N+'...';
- jobs.forEach(p=>p.catch(e=>console.error(e)).then(()=>{pb.textContent='Loading '+(++n)+'/'+N+'...';}));
- Promise.all(jobs.map(p=>p.catch(()=>0))).then(()=>{ready=true;pb.textContent=ppTxt;window.demoReady=true;});}
-(function loop(){const t=cur();let a=null;for(const s of RCS){if(t>=s.T-1&&t<s.T&&!s.st)rcInit(s);if(t>=s.T&&t<s.T+s.N/30+.2)a=s;}if(a)drawRc(a,t);requestAnimationFrame(loop);})();
-setInterval(()=>{$('seek').value=cur();$('tm').textContent=fmt(cur())+' / '+fmt(dur);},250);
+let shown=-1,asked=-1,busy=null,ms=0,img=null;
+const w=new Worker('js/worker.js',{type:'module'});
+w.onmessage=e=>{const m=e.data;if(m.ready){ready=true;$('pp').textContent='Play';window.demoReady=true;}
+ else if(m.fr){const R=m.rows;if(c.canvas.height!==R)c.canvas.height=R;if(!img||img.height!==R)img=c.createImageData(320,R);const im=img.data,f=m.fr,p=m.pal;
+  for(let i=0;i<320*R;i++){const q=f[i]*3,o=i*4;im[o]=p[q]*255/63;im[o+1]=p[q+1]*255/63;im[o+2]=p[q+2]*255/63;im[o+3]=255;}c.putImageData(img,0,0);shown=m.k;ms=m.ms;busy=null;}
+ else if(m.busy!==undefined)busy=m;else if(m.done){lastFrame=m.last;dur=Math.min(xm.length,(lastFrame+1)/30);$('seek').max=Math.floor(dur);}};
+w.onerror=e=>console.error('port worker',e);
+const draw=t=>{const k=Math.max(0,Math.min(lastFrame,Math.floor(t*30)));if(k!==asked){asked=k;w.postMessage({k});}};
+$('pp').textContent='Loading...';fetch('assets/music/SQUADEMO.XM').then(r=>r.arrayBuffer()).then(b=>{music=b;});
+(function loop(){const t=cur();if(started||asked>=0)draw(t);requestAnimationFrame(loop);})();
+setInterval(()=>{$('seek').value=cur();$('tm').textContent=fmt(cur())+' / '+fmt(dur);$('rc').textContent=shown<0?'':'real-time port: frame '+shown+(ms?', '+ms.toFixed(1)+' ms/frame in the worker':'')+(busy?' - seeking: computing frame '+busy.busy+' of '+busy.goal:shown!==asked?' (computing)':'');},250);
+Object.assign(window,{seekTo:seek,shown:()=>shown,wantFrame:t=>Math.floor(t*30),lastFrame:()=>lastFrame});
 
-// Integer pixel scale, no resampling: the picture fills a 4:3 screen, so a 320xR pixel is (4R/960):1 wide:tall (R=200 -> 5:6, R=480 -> 2:1).
-// Per-axis integer factors preferring the largest with 4:3 error under 12%; falls back to fitting the box when even 1x does not fit.
-function fit(){const cv=$('c'),st=$('stage'),R=cv.height,pw=R/240,aw=innerWidth-26,ah=innerHeight-150-2;let best=null;
- for(let kx=1;320*kx<=aw;kx++){const ky=Math.max(1,Math.round(kx/pw)),e=Math.abs(ky*pw/kx-1);if(R*ky<=ah&&(!best||(e<=.12?(best[2]>.12||kx>best[0]):(best[2]>.12&&e<best[2]))))best=[kx,ky,e];}
- if(!best){st.style.width=st.style.height='';return;}st.style.width=320*best[0]+'px';st.style.height=R*best[1]+'px';}
-addEventListener('resize',fit);new MutationObserver(fit).observe($('c'),{attributes:true,attributeFilter:['height']});fit();
+// The 320x200 (or 320x480) picture is stretched to the 4:3 box of #stage (CSS aspect-ratio), as on a 4:3 monitor.
 </script></body></html>

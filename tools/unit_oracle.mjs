@@ -1,15 +1,15 @@
 // Unit check of ported engine routines against the original's code (offline oracle): run a recompiled scene asset to a frame, then for each
 // case call the recompiled routine FN[addr] and the port on the same memory state, and compare the bytes they write and the rand() seed.
-//   node tools/unit_oracle.mjs [ASSET=web/assets/rc2f4.bin.gz] [FRAME=40]
+//   node tools/unit_oracle.mjs [ASSET=re/rc/assets/rc2f4.bin.gz] [FRAME=40]
 import fs from 'fs'; import zlib from 'zlib';
-import * as R from '../web/js/x86rt.mjs';
-import { FN, setRegs, getRegs } from '../web/js/sqr.gen.mjs';
-import { RcScene, unpackInit } from '../web/js/rcscene.mjs'; import { pakOpen } from '../web/js/pak.js';
+import * as R from '../re/rc/x86rt.mjs';
+import { FN, setRegs, getRegs } from '../re/rc/sqr.gen.mjs';
+import { RcScene, unpackInit } from '../re/rc/rcscene.mjs'; import { pakOpen } from '../web/js/pak.js';
 import { SAT127 } from '../web/js/engine.js';
 import { blur13, planeTables, planeMix, rowShade, sparkle, stripes } from '../web/js/gfx.js';
 import { DIV21 } from '../web/js/data.js';
 import { f32 } from '../web/js/engine.js';
-const [asset = 'web/assets/rc2f4.bin.gz', frame = 40] = process.argv.slice(2);
+const [asset = 're/rc/assets/rc2f4.bin.gz', frame = 40] = process.argv.slice(2);
 const pak = pakOpen(new Uint8Array(fs.readFileSync(new URL('../web/assets/SQUARE.PAK', import.meta.url))));
 const S = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(asset)))), pak); S.frame(+frame);
 const base = R.m8.slice(0, 0x6400000), regs0 = getRegs(), sp0 = R.S.sp, f0 = R.f.slice();
@@ -184,7 +184,7 @@ process.exitCode = fails ? 1 : 0;
 // ---- scene 0x305f7 (web/js/planet.js, orb.js, gfx.js box5/gstMix/fadMix, raster.js texGouraud), on the state of rc305 at a frame ----
 for (const F of [60, 300]) {
   const PL = await import('../web/js/planet.js'), OR = await import('../web/js/orb.js'), GX = await import('../web/js/gfx.js');
-  const S5 = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(new URL('../web/assets/rc305.bin.gz', import.meta.url))))), pak); S5.frame(F);
+  const S5 = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(new URL('../re/rc/assets/rc305.bin.gz', import.meta.url))))), pak); S5.frame(F);
   const base5 = R.m8.slice(0, 0x6400000), regs5 = getRegs();
   const dv = () => new DataView(R.m8.buffer), u = a => dv().getUint32(a, true), fl = a => dv().getFloat32(a, true), i32 = a => dv().getInt32(a, true);
   const fbits = x => new Uint32Array(Float32Array.of(x).buffer)[0];
@@ -266,7 +266,7 @@ process.exitCode = fails ? 1 : 0;
 // ---- scene 0x366f2's callees (gfx.js gridMapShade / fadSubMix, planet.js drawPlanetWire), on the state of rc366 at a frame ----
 for (const F of [200, 600]) {
   const PL = await import('../web/js/planet.js'), GX = await import('../web/js/gfx.js');
-  const S6 = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(new URL('../web/assets/rc366.bin.gz', import.meta.url))))), pak); S6.frame(F);
+  const S6 = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(new URL('../re/rc/assets/rc366.bin.gz', import.meta.url))))), pak); S6.frame(F);
   const base6 = R.m8.slice(0, 0x6400000), regs6 = getRegs();
   const dv = () => new DataView(R.m8.buffer), u = a => dv().getUint32(a, true), i32 = a => dv().getInt32(a, true);
   const fbits = x => new Uint32Array(Float32Array.of(x).buffer)[0];
@@ -299,7 +299,7 @@ process.exitCode = fails ? 1 : 0;
 // ---- 0x35c40 (web/js/object3d.js loadObject), the four objects of scene 0x366f2 ----
 {
   const OB = await import('../web/js/object3d.js');
-  const S6 = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(new URL('../web/assets/rc366.bin.gz', import.meta.url))))), pak); S6.frame(5);
+  const S6 = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(new URL('../re/rc/assets/rc366.bin.gz', import.meta.url))))), pak); S6.frame(5);
   const base6 = R.m8.slice(0, 0x6400000), regs6 = getRegs();
   const dv = () => new DataView(R.m8.buffer), u = a => dv().getUint32(a, true), i32 = a => dv().getInt32(a, true), fl = a => dv().getFloat32(a, true);
   for (const [name, ptr] of [['3bulbe.dat', 0x102308], ['3spike.dat', 0x102318], ['1bulbe.dat', 0x102328], ['1spike.dat', 0x102338]]) {
@@ -363,7 +363,7 @@ process.exitCode = fails ? 1 : 0;
 // ---- scene 0x243a9's first callees (rle.js, gfx.js srcTableMix / nearestColour / shadeIndex / markPixel / isMarked), on the state of rc243 at a frame ----
 {
   const F = 20, G = await import('../web/js/gfx.js'), RL = await import('../web/js/rle.js');
-  const S3 = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(new URL('../web/assets/rc243.bin.gz', import.meta.url))))), pak); S3.frame(F);
+  const S3 = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(new URL('../re/rc/assets/rc243.bin.gz', import.meta.url))))), pak); S3.frame(F);
   const base3 = R.m8.slice(0, 0x6400000), regs3 = getRegs(), u = a => R.rd32(a) >>> 0, bk = u(0x10d188), ar = u(0x10ce54);
   let fails = 0;
   const rep = (name, d) => { console.log((d ? 'FAIL ' : 'ok   ') + name + ' (rc243 frame ' + F + '): ' + d + ' values differ'); fails += d > 0; };
@@ -403,7 +403,7 @@ process.exitCode = fails ? 1 : 0;
 // ---- the canyon (canyon.js): field 0x216c8 + mesh 0x2242d (run at start-up), against the mesh in the rc243 state at the scene entry ----
 {
   const C = await import('../web/js/canyon.js'), { Engine } = await import('../web/js/engine.js');
-  new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(new URL('../web/assets/rc243.bin.gz', import.meta.url))))), pak);
+  new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(new URL('../re/rc/assets/rc243.bin.gz', import.meta.url))))), pak);
   const E = new Engine(JSON.parse(fs.readFileSync(new URL('../web/assets/xm_times.json', import.meta.url))), pak, {});
   const M = C.canyonMesh(E, C.canyonField());
   const dv = new DataView(R.m8.buffer), u = a => dv.getUint32(a, true), fl = a => dv.getFloat32(a, true);
@@ -420,7 +420,7 @@ process.exitCode = fails ? 1 : 0;
 {
   const F = 30, MO = await import('../web/js/molecule.js');
   RcScene.ext['zebou.lzw'] = new Uint8Array(fs.readFileSync(new URL('../web/assets/ZEBOU.LZW', import.meta.url)));
-  const S9 = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(new URL('../web/assets/rc31f.bin.gz', import.meta.url))))), pak); S9.frame(F);
+  const S9 = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(new URL('../re/rc/assets/rc31f.bin.gz', import.meta.url))))), pak); S9.frame(F);
   const regs9 = getRegs(), dv = new DataView(R.m8.buffer), u = a => dv.getUint32(a, true), bk = u(0x10d188);
   // the dna object: found by its header (atom and bond counts of dna.mol)
   const o = MO.loadMol(pak.get('dna.mol')); let OA = 0;
