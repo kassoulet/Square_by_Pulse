@@ -2,7 +2,7 @@
 // original) has a 0x20-byte header (atom count, bond count, then a bounding box: min xyz, max xyz), an orientation (3 rows of 3 floats,
 // object+0x28) and a position (object+0x4c); its atoms are 11 dwords each (0x2c bytes) and its bonds two atom indices each.
 import { f32, trunc, noise, rnd, sqrt } from './engine.js';
-import { quadFill, setRows, flatFill, edgeTable } from './raster.js';
+import { quadFill, setRows, flatFill, edgeTable, clipLine } from './raster.js';
 
 export const ATOM = 11;   // dwords per atom: x y z, size, colour (raw), camera x y z, screen x y (ints), 200/z
 export const A_X = 0, A_SIZE = 3, A_COL = 4, A_CX = 5, A_SX = 8, A_SY = 9, A_INV = 10;
@@ -174,5 +174,21 @@ export function motionTick(E, S) {
       S.pos[3 * i + 1] = 20;
     }
     S.M.set(mul3(S.M.subarray(9 * i, 9 * i + 9), S.R.subarray(9 * i, 9 * i + 9)), 9 * i);
+  }
+}
+
+// 0x1e963: the object as a wireframe of antialiased lines (scene 0x31f0a), every bond twice: at its screen position in intensity 0x24,
+// and mirrored and stretched (x' = 480 - 2x, y' = 3y/2 - 50) in intensity 0x1e.  The z test (both > 4.2, an integer compare of the bits)
+// reads the bond's first atom and the NEXT bond's first atom (the original's [esi+8]); for the last bond that word lies past the bond
+// array (0x1515 in the original run, an atom far past the end whose "z" there is 0xe3e8d6e3, negative): the last bond is never drawn.
+export function wireMol(dst, off, o, T, SAT) {
+  const I = o.ai, B = o.bonds, zOK = a => I[ATOM * a + A_CX + 2] > 0x40866666;
+  for (let j = 0; j < o.nb - 1; j++) {
+    const a = B[2 * j], b = B[2 * j + 1];
+    if (!zOK(a) || !zOK(B[2 * j + 2])) continue;
+    const ax = I[ATOM * a + A_SX], ay = I[ATOM * a + A_SY], bx = I[ATOM * b + A_SX], by = I[ATOM * b + A_SY];
+    clipLine(dst, off, ax, ay, bx, by, T, 0x24, SAT);
+    const m = v => (0x1e0 - 2 * v) | 0, h = v => (Math.trunc(Math.imul(3, v) / 2) - 0x32) | 0;
+    clipLine(dst, off, m(ax), h(ay), m(bx), h(by), T, 0x1e, SAT);
   }
 }

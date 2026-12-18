@@ -415,3 +415,22 @@ process.exitCode = fails ? 1 : 0;
   console.log((d ? 'FAIL ' : 'ok   ') + 'canyonField 0x216c8 + canyonMesh 0x2242d (' + M.nv + ' vertices, ' + M.nf + ' faces; positions, normals, u/v, faces): ' + d + ' values differ');
   if (d) process.exitCode = 1;
 }
+
+// ---- scene 0x31f0a's wireframe molecule 0x1e963 (molecule.js wireMol), on the state of rc31f at a frame ----
+{
+  const F = 30, MO = await import('../web/js/molecule.js');
+  RcScene.ext['zebou.lzw'] = new Uint8Array(fs.readFileSync(new URL('../web/assets/ZEBOU.LZW', import.meta.url)));
+  const S9 = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(new URL('../web/assets/rc31f.bin.gz', import.meta.url))))), pak); S9.frame(F);
+  const regs9 = getRegs(), dv = new DataView(R.m8.buffer), u = a => dv.getUint32(a, true), bk = u(0x10d188);
+  // the dna object: found by its header (atom and bond counts of dna.mol)
+  const o = MO.loadMol(pak.get('dna.mol')); let OA = 0;
+  for (let a = 0x4000000; a < 0x6400000 && !OA; a += 4) if (dv.getInt32(a, true) === o.n && dv.getInt32(a + 4, true) === o.nb && u(a + 0x24) > 0x4000000) OA = a;
+  o.ai.set(new Int32Array(R.m8.slice(u(OA + 0x24), u(OA + 0x24) + 44 * o.n).buffer));
+  const m = R.m8.slice(0, 0x6400000);
+  let esp = regs9.esp - 0x800; esp -= 4; R.wr32(esp, 0x3ff50005); R.S.sp = 8; R.f.fill(0); setRegs({ ...regs9, eax: OA, esp }); FN[0x1e963]();
+  MO.wireMol(m, bk, o, m.subarray(u(0x10ce80)), SAT127);
+  let d = 0; for (let i = bk; i < bk + 64000; i++) d += m[i] !== R.m8[i];
+  let lit = 0; for (let j = 0; j < o.nb - 1; j++) lit += o.ai[11 * o.bonds[2 * j] + 7] > 0x40866666 && o.ai[11 * o.bonds[2 * j + 2] + 7] > 0x40866666;
+  console.log((d ? 'FAIL ' : 'ok   ') + 'wireMol 0x1e963 (rc31f frame ' + F + ', ' + lit + ' of ' + o.nb + ' bonds drawn): ' + d + ' bytes differ');
+  if (d) process.exitCode = 1;
+}
