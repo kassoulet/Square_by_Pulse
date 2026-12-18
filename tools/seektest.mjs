@@ -29,7 +29,8 @@ const H = [], start = [], stat = []; let s0 = -1, k0 = 0, t0 = performance.now()
     if (s !== s0) { start[s] = k; s0 = s; stat[s] = { n: 0, bad: 0, gold: 0, ms: 0 }; k0 = k; }
     H[k] = hash(frame, 320 * rows, dac); const st = stat[s]; st.n++;
     { const f = `${FULL}/f${String(2 * k).padStart(4, '0')}.bin`, fs_ = fstat[s] ||= { n: 0, px: 0, pal: 0, palN: 0, first: [] };
-      if (fs.existsSync(f)) { const g = fs.readFileSync(f); fs_.n++; let d = 0; for (let i = 0; i < g.length; i++) d += frame[i] !== g[i]; if (d) { fs_.px++; if (fs_.first.length < 5) fs_.first.push(k + ':' + d); }
+      if (k < xm.length * 30 && fs.existsSync(f)) { const g = fs.readFileSync(f); fs_.n++;   // past the module end the harness kept the last row (no loop)
+        let d = 0; for (let i = 0; i < g.length; i++) d += frame[i] !== g[i]; if (d) { fs_.px++; if (fs_.first.length < 5) fs_.first.push(k + ':' + d); }
         const lastTag = fdac.length ? fdac[fdac.length - 1][0] : -1; if (k >= 2 && 2 * k <= lastTag) { const P = fullPal(k); fs_.palN++; let dp = 0; for (let i = 0; i < 768; i++) dp += dac[i] !== P[i]; if (dp) fs_.pal++; } } }
     if (!JUMP.has(ASSET[s]) && k < xm.length * 30) {   // past the module's end the harness kept the last row (no loop): its frames are not the original's
       const f = `${GOLD}/g_${ASSET[s]}/f${String(2 * (k - k0)).padStart(4, '0')}.bin`;
