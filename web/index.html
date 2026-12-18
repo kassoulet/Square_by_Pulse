@@ -1,23 +1,68 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SQUARE - Pulse, JS port</title>
+<meta name="description" content="square (Pulse, 1998), a DOS demo ported scene by scene to readable JavaScript and played in the browser, exact against the emulated original on every frame to the end of the music.">
+<link rel="stylesheet" href="site.css">
 <style>
-:root{--bg:#0b0b10;--fg:#d8d8e0;--ac:#6fd0a0}
-body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh}
-h1{font-size:18px;letter-spacing:3px;margin:10px 12px 0}
-#stage{box-sizing:content-box;aspect-ratio:4/3;width:min(calc(100% - 24px),calc((100vh - 150px)*4/3));background:#000;border:1px solid #3a3a48;margin:8px 12px;display:flex;align-items:center;justify-content:center;text-align:center}
+body{display:flex;flex-direction:column;align-items:center;min-height:100vh;font-size:14px;line-height:1.4}
+header.top{text-align:center;margin:10px 16px 0}
+h1{font-size:18px;margin:0 0 2px;letter-spacing:3px}header.top small{opacity:.7}
+#stage{aspect-ratio:4/3;width:min(calc(100vw - 32px),calc((100vh - 200px)*4/3));background:#000;border:1px solid #333;margin-top:8px}
 canvas{width:100%;height:100%;display:block;image-rendering:pixelated}
-#bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;width:calc(100% - 24px);max-width:900px;margin:0 12px 8px}
-button{background:#1d1d28;color:var(--fg);border:1px solid #444;border-radius:4px;padding:6px 12px;cursor:pointer;font:inherit}
-#seek{flex:1;min-width:160px;accent-color:var(--ac)}a{color:var(--ac)}p{max-width:640px;margin:4px 12px}
+#bar{display:flex;gap:8px;align-items:center;width:min(calc(100vw - 32px),900px);margin:10px 0;flex-wrap:wrap}
+button{background:#1d1d28;color:var(--fg);border:1px solid #444;border-radius:4px;padding:6px 12px;cursor:pointer;font:inherit}button:hover,button:focus-visible{border-color:var(--ac);outline:none}
+#seek{flex:1;min-width:120px;accent-color:var(--ac)}#tm{font-variant-numeric:tabular-nums;min-width:96px;text-align:right}
+p.k{max-width:900px;opacity:.75;text-align:center;margin:0 16px 8px}
+.sec{font-size:15px;line-height:1.55}
 </style></head><body>
-<h1>SQUARE</h1><small>Pulse (pLsE), 1998 - JavaScript port</small>
-
+<nav class="site"><span class="brand">SQUARE</span><a class="on" href="index.html">Player</a><a href="about.html">The demo</a><a href="porting.html">How it was ported</a><a href="writeups/WRITEUP-effects.html">Effects write-up</a><a href="writeups/WRITEUP-asm.html">Asm write-up</a><a href="https://github.com/kassoulet/Square_by_Pulse">Source</a></nav>
+<header class="top"><h1>SQUARE</h1><small>Pulse - 1998 - DOS demo - every frame is computed live in your browser by a readable JavaScript port of SQUARE.EXE (320x200 and 320x480, shown 4:3), music by libopenmpt</small></header>
 
 <div id="stage"><canvas id="c" width="320" height="200"></canvas></div>
-<div id="bar"><button id="pp">Play</button><button id="b5">-5s</button><input id="seek" type="range" min="0" max="263" step="1" value="0" aria-label="Seek"><button id="f5">+5s</button><span id="tm">0:00 / 4:23</span></div>
-<p id="rc" style="font-size:12px;opacity:.7"></p>
-<p>A readable JavaScript port of the demo, effect by effect (<code>js/scenes/</code>, one module per scene), rendered in real time in a worker as the music plays: no frames are stored. Each scene was compared frame by frame with the original run (emulated, x87 in the demo's real mode, control word 0x127f): see the README for what is exact. Seeking restores the state saved at the start of the scene the time falls in and replays from there (the picture waits meanwhile). The 320x200 (and 320x480) frames are shown at 4:3, as the original's pixels are not square; the music is the original <code>SQUADEMO.XM</code> through libopenmpt, not the demo's own player.</p>
+<div id="bar"><button id="pp" title="Space">Play</button><button id="b5">-5s</button><input id="seek" type="range" min="0" max="263" step="1" value="0" aria-label="Seek"><button id="f5">+5s</button><span id="tm">0:00 / 4:23</span></div>
+<p class="k" id="rc"></p>
+<p class="k">Keys: <kbd>Space</kbd> or <kbd>P</kbd> = play/pause - <kbd>Left</kbd>/<kbd>Right</kbd> = -/+5 s. <code>?t=SECONDS</code> opens the player at a time.</p>
+
+<section class="sec" id="what"><h2>What you are watching</h2>
+<p><b>square</b> is a four-and-a-half-minute demo for DOS by <b>Pulse</b> (code Statix, extra code Dune, graphics Haplo, Zeb and Mario, music Mario and Shad), first at the SERVO98 party (<a href="about.html">more about the original</a>). Every scene was reverse engineered from <code>SQUARE.EXE</code> and rewritten as readable JavaScript, one module per scene (<code>js/scenes/</code>) plus the shared engine and effects; the port runs live in a Web Worker, computing each frame when the music reaches it from the demo's own data files: no frame is precomputed or stored. Its pixels and palette were compared byte for byte with an uninterrupted run of the original in an emulator (<a href="porting.html">how it was done</a>).</p>
+<table><tr><th>frames</th><th>result against the emulated original</th></tr>
+<tr><td>0 .. 7890</td><td><b>exact</b>: 0 differing pixels and palette entries, every frame to the end of the music, computed in one chained run from frame 0</td></tr>
+<tr><td>7891</td><td>not verifiable: the last frame is drawn after the song position loops, which the emulator harness does not model</td></tr></table>
+<p>A seek replays the port from the start of the scene the time falls in (a snapshot of the port's state, taken as the demo passes each scene start); a forward seek far into the demo first runs every scene up to it, which can take several seconds.</p>
+</section>
+
+<section class="sec" id="gallery"><h2>Scenes</h2>
+<p>Frames rendered by the port. Click one to jump there.</p>
+<div class="gal">
+<a href="?t=18.33" data-t="18.33"><img loading="lazy" src="assets/g0550.webp" alt="the opening: the SQUARE logo over the plasma (0x29a81)" width="480" height="360"><span><b>0:18</b> the opening: the SQUARE logo over the plasma (0x29a81)</span></a>
+<a href="?t=36.67" data-t="36.67"><img loading="lazy" src="assets/g1100.webp" alt="bulbs: spiked blobs in a lit room (0x366f2)" width="480" height="360"><span><b>0:36</b> bulbs: spiked blobs in a lit room (0x366f2)</span></a>
+<a href="?t=63.33" data-t="63.33"><img loading="lazy" src="assets/g1900.webp" alt="planet: a plasma-textured sphere and a sun flare (0x305f7)" width="480" height="360"><span><b>1:03</b> planet: a plasma-textured sphere and a sun flare (0x305f7)</span></a>
+<a href="?t=76.00" data-t="76.00"><img loading="lazy" src="assets/g2280.webp" alt="molecules: ball-and-stick models (0x1faa1)" width="480" height="360"><span><b>1:16</b> molecules: ball-and-stick models (0x1faa1)</span></a>
+<a href="?t=90.00" data-t="90.00"><img loading="lazy" src="assets/g2700.webp" alt="blue wireframe: the cube field (0x2edbd)" width="480" height="360"><span><b>1:30</b> blue wireframe: the cube field (0x2edbd)</span></a>
+<a href="?t=105.00" data-t="105.00"><img loading="lazy" src="assets/g3150.webp" alt="dna and the secret zebou animation (0x31f0a)" width="480" height="360"><span><b>1:45</b> dna and the secret zebou animation (0x31f0a)</span></a>
+<a href="?t=120.00" data-t="120.00"><img loading="lazy" src="assets/g3600.webp" alt="greets: words flying through a feedback warp (0x28f64)" width="480" height="360"><span><b>2:00</b> greets: words flying through a feedback warp (0x28f64)</span></a>
+<a href="?t=150.00" data-t="150.00"><img loading="lazy" src="assets/g4500.webp" alt="canyon: a flight through a marching-cubes cave (0x243a9)" width="480" height="360"><span><b>2:30</b> canyon: a flight through a marching-cubes cave (0x243a9)</span></a>
+<a href="?t=176.67" data-t="176.67"><img loading="lazy" src="assets/g5300.webp" alt="tunnel: a noise-twisted tube (0x34674)" width="480" height="360"><span><b>2:56</b> tunnel: a noise-twisted tube (0x34674)</span></a>
+<a href="?t=186.67" data-t="186.67"><img loading="lazy" src="assets/g5600.webp" alt="embers: points through noise fields (0x33b7e)" width="480" height="360"><span><b>3:06</b> embers: points through noise fields (0x33b7e)</span></a>
+<a href="?t=195.00" data-t="195.00"><img loading="lazy" src="assets/g5850.webp" alt="brain: a Gouraud-shaded mesh in a glow (0x32a9a)" width="480" height="360"><span><b>3:15</b> brain: a Gouraud-shaded mesh in a glow (0x32a9a)</span></a>
+<a href="?t=201.33" data-t="201.33"><img loading="lazy" src="assets/g6040.webp" alt="cubes: a depth-blurred field of cubes (0x2f420)" width="480" height="360"><span><b>3:21</b> cubes: a depth-blurred field of cubes (0x2f420)</span></a>
+<a href="?t=209.67" data-t="209.67"><img loading="lazy" src="assets/g6290.webp" alt="dune: a wobbling texture and a radial blur (0x338a5)" width="480" height="360"><span><b>3:29</b> dune: a wobbling texture and a radial blur (0x338a5)</span></a>
+<a href="?t=233.33" data-t="233.33"><img loading="lazy" src="assets/g7000.webp" alt="people: the DCT-coded crowd and the logo (0x390ab)" width="480" height="360"><span><b>3:53</b> people: the DCT-coded crowd and the logo (0x390ab)</span></a>
+</div></section>
+
+<section class="sec" id="more"><h2>Read more</h2>
+<div class="cards">
+<a class="card" href="about.html"><b>The original demo</b><span>square, its credits, its NFO, its files and its fifteen scenes.</span></a>
+<a class="card" href="porting.html"><b>How it was ported</b><span>Unpacking, Unicorn emulation, a static recompile as the offline reference, and the readable port checked against a boot-to-end run of the original.</span></a>
+<a class="card" href="writeups/WRITEUP-effects.html"><b>Effects write-up</b><span>How each scene is drawn.</span></a>
+<a class="card" href="writeups/WRITEUP-asm.html"><b>Asm write-up</b><span>The cleverest tricks in the original's code.</span></a>
+</div></section>
+<footer class="site">Original demo by Pulse (1998). Port and reverse engineering: <a href="https://github.com/kassoulet/Square_by_Pulse">source on GitHub</a>.</footer>
+<script>
+document.querySelectorAll('.gal a[data-t]').forEach(a => a.addEventListener('click', e => {
+  if (typeof window.seekTo !== 'function') return; e.preventDefault(); window.seekTo(+a.dataset.t);
+  document.getElementById('stage').scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
+</script>
 <script type="module">
 // The readable port (js/demo.js) runs in a worker (js/worker.js) that computes the frame the clock maps to: frame k is shown at
 // k/30 s (every flip is followed by two 60 Hz timer ticks, engine.js), the music time the original reads its song position at.
@@ -25,7 +70,7 @@ const $=id=>document.getElementById(id),c=$('c').getContext('2d');c.fillStyle='#
 const xm=await (await fetch('assets/xm_times.json')).json();let lastFrame=7891,dur=Math.min(xm.length,(lastFrame+1)/30);$('seek').max=Math.floor(dur);
 const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 let cp,ac,playing=false,t0=0,w0=0,started=false;const now=()=>performance.now()/1000,cur=()=>playing?Math.min(dur,t0+now()-w0):t0;
-async function init(){if(started)return;started=true;const {ChiptuneJsPlayer}=await import('./vendor/chiptune3.js');ac=new AudioContext();cp=new ChiptuneJsPlayer({context:ac,repeatCount:0});cp.gain.connect(ac.destination);await new Promise(r=>cp.onInitialized(r));cp.play(music);playing=true;t0=0;w0=now();}
+async function init(){if(started)return;started=true;const {ChiptuneJsPlayer}=await import('./vendor/chiptune3.js');ac=new AudioContext();cp=new ChiptuneJsPlayer({context:ac,repeatCount:0});cp.gain.connect(ac.destination);await new Promise(r=>cp.onInitialized(r));cp.play(music);if(t0>0)cp.setPos(Math.min(t0,xm.length-.01));playing=true;w0=now();}
 let ready=false,music=null;
 async function pp(){if(!ready||!music)return;if(!started){await init();}else if(playing){t0=cur();playing=false;cp.pause();}else{cp.unpause();w0=now();playing=true;}$('pp').textContent=playing?'Pause':'Play';}
 function seek(t){t=Math.max(0,Math.min(dur-.01,t));t0=t;w0=now();if(cp)cp.setPos(Math.min(t,xm.length-.01));draw(t);}
@@ -42,6 +87,7 @@ const draw=t=>{const k=Math.max(0,Math.min(lastFrame,Math.floor(t*30)));if(k!==a
 $('pp').textContent='Loading...';fetch('assets/music/SQUADEMO.XM').then(r=>r.arrayBuffer()).then(b=>{music=b;});
 (function loop(){const t=cur();if(started||asked>=0)draw(t);requestAnimationFrame(loop);})();
 setInterval(()=>{$('seek').value=cur();$('tm').textContent=fmt(cur())+' / '+fmt(dur);$('rc').textContent=shown<0?'':'real-time port: frame '+shown+(ms?', '+ms.toFixed(1)+' ms/frame in the worker':'')+(busy?' - seeking: computing frame '+busy.busy+' of '+busy.goal:shown!==asked?' (computing)':'');},250);
+{const q=new URLSearchParams(location.search).get('t');if(q!==null){t0=Math.max(0,+q||0);draw(t0);}}
 Object.assign(window,{seekTo:seek,shown:()=>shown,wantFrame:t=>Math.floor(t*30),lastFrame:()=>lastFrame});
 
 // The 320x200 (or 320x480) picture is stretched to the 4:3 box of #stage (CSS aspect-ratio), as on a 4:3 monitor.

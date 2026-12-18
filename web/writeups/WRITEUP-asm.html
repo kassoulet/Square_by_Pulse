@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="generator" content="pandoc" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
-  <title>SQUARE - asm notes (so far)</title>
+  <title>SQUARE - notes on the original's code</title>
   <style>
     /* Default styles provided by pandoc.
     ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
@@ -50,98 +50,185 @@
 <nav id="wunav"><a href="../index.html">&larr; the demo</a> <a href="WRITEUP-asm.html">asm</a> <a href="WRITEUP-effects.html">effects</a> <a href="https://github.com/kassoulet/Square_by_Pulse">README on GitHub</a></nav>
 <nav id="TOC" role="doc-toc">
 <ul>
-<li><a href="#square---asm-notes-so-far"
-id="toc-square---asm-notes-so-far">SQUARE - asm notes (so far)</a>
+<li><a href="#square---notes-on-the-originals-code"
+id="toc-square---notes-on-the-originals-code">SQUARE - notes on the
+original's code</a>
 <ul>
-<li><a href="#static-recompilation-of-the-scenes-session-6"
-id="toc-static-recompilation-of-the-scenes-session-6">Static
-recompilation of the scenes (session 6)</a></li>
-<li><a href="#hot-loops-replaced-by-javascript-session-15"
-id="toc-hot-loops-replaced-by-javascript-session-15">Hot loops replaced
-by JavaScript (session 15)</a></li>
+<li><a href="#four-bytes-per-add-the-glow-plane-0x31c86"
+id="toc-four-bytes-per-add-the-glow-plane-0x31c86">Four bytes per add:
+the glow plane (0x31c86)</a></li>
+<li><a
+href="#a-texel-address-with-no-multiply-grid-mapper-0x2bb83--0x2bcfc"
+id="toc-a-texel-address-with-no-multiply-grid-mapper-0x2bb83--0x2bcfc">A
+texel address with no multiply (grid mapper 0x2bb83 / 0x2bcfc)</a></li>
+<li><a href="#shade-carry-in-the-textured-span-0x2ae2f"
+id="toc-shade-carry-in-the-textured-span-0x2ae2f">Shade carry in the
+textured span (0x2ae2f)</a></li>
+<li><a href="#smoothing-that-forgets-a-carry-0x2c1bb"
+id="toc-smoothing-that-forgets-a-carry-0x2c1bb">Smoothing that forgets a
+carry (0x2c1bb)</a></li>
+<li><a href="#the-13-tap-blurs-running-sum-0x2b6a6"
+id="toc-the-13-tap-blurs-running-sum-0x2b6a6">The 13-tap blur's running
+sum (0x2b6a6)</a></li>
+<li><a
+href="#code-that-writes-code-the-radial-zoom-blur-0x2a8e8---0x58000"
+id="toc-code-that-writes-code-the-radial-zoom-blur-0x2a8e8---0x58000">Code
+that writes code: the radial zoom blur (0x2a8e8 -&gt; 0x58000)</a></li>
+<li><a href="#a-tick-scheduler-0x1c9c5--0x1ca49--0x1ca79--0x1cab2"
+id="toc-a-tick-scheduler-0x1c9c5--0x1ca49--0x1ca79--0x1cab2">A tick
+scheduler (0x1c9c5 / 0x1ca49 / 0x1ca79 / 0x1cab2)</a></li>
+<li><a href="#lazy-pak-decoding-0x1d76f--0x1d97a"
+id="toc-lazy-pak-decoding-0x1d76f--0x1d97a">Lazy PAK decoding (0x1d76f /
+0x1d97a)</a></li>
+<li><a href="#tables-that-are-read-past-their-end"
+id="toc-tables-that-are-read-past-their-end">Tables that are read past
+their end</a></li>
+<li><a href="#the-x87" id="toc-the-x87">The x87</a></li>
 </ul></li>
 </ul>
 </nav>
-<h1 id="square---asm-notes-so-far">SQUARE - asm notes (so far)</h1>
-<p>Work in progress: the effects have not been analysed yet. What the
-first pass found:</p>
+<h1 id="square---notes-on-the-originals-code">SQUARE - notes on the
+original's code</h1>
+<p><code>SQUARE.EXE</code> is Watcom C/C++ (1995 runtime) under the
+PMODE/W 1.22 extender, with the inner loops written in assembler. The
+engine is Statix' 1997 code: the binary still says "demo by alex
+`statix' evans (c) 1997". Addresses below are those of the unpacked flat
+image.</p>
+<p>How these routines were studied: from the objdump listing, by a
+static recompile of each scene function to JavaScript
+(<code>re/x86js.py</code>, kept offline in <code>re/rc/</code>), and by
+the readable port in <code>web/js/</code>. The port's routines were each
+compared byte for byte with the original routine called on a real scene
+state (<code>tools/unit_oracle.mjs</code>, 127 cases).</p>
+<h2 id="four-bytes-per-add-the-glow-plane-0x31c86">Four bytes per add:
+the glow plane (0x31c86)</h2>
+<p>Every glow and trail in the demo (brain, embers, planet, bulbs) goes
+through this loop:
+<code>glow = SAT[(glow &gt;&gt; 2 &amp; 31) + frame]</code>, the old
+glow decayed to a quarter and the new frame added. It does four pixels
+per iteration with one 32-bit shift, mask and add:</p>
+<pre><code>31c8b: mov  ecx,0x3e80            ; 16000 dwords = 64000 pixels
+31c94: mov  eax,[edi]             ; four glow bytes
+31c96: shr  eax,2
+31c99: and  eax,0x1f1f1f1f        ; each byte &gt;&gt; 2, &amp; 31: the bits shifted in from the next byte are masked off
+31c9e: add  eax,[esi]             ; + four frame bytes, in ONE add
+31ca0: mov  bl,al / mov dl,ah     ; then four lookups in the saturation table 0x1062b8
+31ca4: mov  al,[ebx+0x1062b8]
+31caa: mov  ah,[edx+0x1062b8]
+31cb0: rol  eax,16                ; swap halves to reach bytes 2 and 3 through al/ah
+       ...                        ; (same two lookups)
+31cc3: rol  eax,16
+31cc6: mov  [edi],eax</code></pre>
+<p>The <code>and</code> with 0x1f1f1f1f makes a 32-bit shift behave as
+four 8-bit shifts. The add is not split, though: a byte whose sum passes
+255 carries 1 into the next byte. The saturation table
+(<code>min(i, 127)</code>, then zeros) only sees the low 8 bits. So a
+bright pixel wraps to a small value and brightens its right-hand
+neighbour by one. The port keeps the carry
+(<code>gfx.js glowAdd</code>); without it, the glows differ wherever
+they saturate.</p>
+<h2 id="a-texel-address-with-no-multiply-grid-mapper-0x2bb83--0x2bcfc">A
+texel address with no multiply (grid mapper 0x2bb83 / 0x2bcfc)</h2>
+<p>The plasmas, skies, dune and grids are drawn by a mapper that cuts
+the screen into 8x8 blocks and interpolates texture coordinates between
+grid vertices (12 bytes per vertex, 41 or 33 per row). Textures are
+256x256 and 64 KB aligned, so the texel address is
+<code>base + v*256 + u</code>. The loop keeps u in <code>bh</code> and v
+in <code>bl</code>, making <code>ebx</code> the address. The fractions
+ride in the high bits of other registers, and each step's carry ripples
+into the integer parts with <code>adc</code>:</p>
+<pre><code>2bbfe: adc  cl,0x0                       ; carry of the v fraction into the integer step
+2bc10: adc  byte [0x106e4a],0x0          ; carry into a step byte kept in a global
+2bc54: mov  bl,[esi+0x5]                 ; v
+2bc5b: mov  bh,dh                        ; u from the fraction register&#39;s high byte</code></pre>
+<p>Per block, the steps come from the deltas of the four corner
+vertices. The port computes the same 8.8 / 16.16 values and wraps
+exactly where the registers wrap (<code>gfx.js gridMap</code>).</p>
+<h2 id="shade-carry-in-the-textured-span-0x2ae2f">Shade carry in the
+textured span (0x2ae2f)</h2>
+<p>The textured and Gouraud-shaded triangle spans (planet, bulbs,
+canyon) pack u, v and the shade into three registers so that one
+<code>add</code>/<code>adc</code> chain steps all of them. The u step's
+integer part and its carry leak into the shade-step byte
+(<code>ch</code>) of the next pixel. The texel is read before the steps
+and the shade after its step. The port
+(<code>raster.js texGouraud</code>) reproduces the packing, because the
+leaked carry changes some pixels' shade.</p>
+<p>The two-pixels-per-store variant parks the low bit of the pixel count
+in bit 0 of the u-fraction register (<code>shr [esp],1</code> then
+<code>adc esi,0</code>) and tests it after the loop to draw the odd last
+pixel.</p>
+<h2 id="smoothing-that-forgets-a-carry-0x2c1bb">Smoothing that forgets a
+carry (0x2c1bb)</h2>
+<p>The five-point smoothing of a plane
+(<code>(left + right + up + down + centre) &gt;&gt; 3</code>) adds four
+pixels per dword. The first add of each group has no <code>adc</code>,
+so <code>left + right</code> is taken modulo 256 before the rest is
+added. The port keeps the quirk (<code>gfx.js box5</code>).</p>
+<h2 id="the-13-tap-blurs-running-sum-0x2b6a6">The 13-tap blur's running
+sum (0x2b6a6)</h2>
+<p>The diamond blur of the cubes scene (2+3+3+3+2 taps over five rows)
+keeps a 16-bit running sum. Per pixel it adds the five taps entering on
+the right and drops the five leaving on the left, then divides by 21
+through a 64K-entry table (<code>DIV21[sum]</code>). The taps it adds
+and drops are not centred, and each row writes 318 pixels starting at
+column 0. It only writes rows 2..196 of its destination: the rows below
+keep whatever was there, here the glow left by the brain scene. The port
+reproduces all of this (<code>gfx.js blur13</code>).</p>
+<h2
+id="code-that-writes-code-the-radial-zoom-blur-0x2a8e8---0x58000">Code
+that writes code: the radial zoom blur (0x2a8e8 -&gt; 0x58000)</h2>
+<p>The zoom blur used by the cubes, dune and people scenes runs through
+code that 0x2a8e8 writes at 0x58000 at run time and then calls. Each
+pixel takes a bilinear sample at
+<code>(x, y) + (x - cx, y - cy) * k</code>, through a table. The port
+computes the same samples directly (<code>gfx.js zoomBlur</code>).</p>
+<h2 id="a-tick-scheduler-0x1c9c5--0x1ca49--0x1ca79--0x1cab2">A tick
+scheduler (0x1c9c5 / 0x1ca49 / 0x1ca79 / 0x1cab2)</h2>
+<p>Eight slots of {function, last-tick stamp, argument}. The 60 Hz MIDAS
+callback runs the slots with argument 1. A scene's poll runs the slots
+with argument 0 once per tick elapsed since its last poll and returns
+that count, so every animation advances by elapsed time whatever the
+frame rate. Adding a callback reuses the slot of the same function, or a
+free one, or else evicts the one with the oldest stamp. The palette
+crossfade (0x260d5) is one of these callbacks and rewrites the 768 DAC
+values every tick.</p>
+<h2 id="lazy-pak-decoding-0x1d76f--0x1d97a">Lazy PAK decoding (0x1d76f /
+0x1d97a)</h2>
+<p><code>SQUARE.PAK</code> holds 67 compressed files. Opening one
+returns a struct with the <em>compressed</em> bytes; the decoder (a
+GIF-like LZW with explicit width changes, 0x1d92e init, bit reader
+0x2c6e2) only runs inside the read function. Dumping the buffer after
+"load" gives noise, which is how it was found. The same codec carries
+PEOPLE.LZW and ZEBOU.LZW, whose frames are then an 8x8 integer DCT
+(0x38cf6, IDCT 0x38938; <code>web/js/lzw.js</code>,
+<code>dct.js</code>).</p>
+<h2 id="tables-that-are-read-past-their-end">Tables that are read past
+their end</h2>
 <ul>
-<li><strong>Callback registry as a tick scheduler</strong> (0x1c9c5 /
-0x1ca49 / 0x1ca79 / 0x1cab2): eight slots {fn, last-tick stamp, arg};
-the 60 Hz MIDAS ISR callback runs the slots, and <code>0x1cab2</code>
-loops <code>elapsed ticks</code> times so animations are frame-rate
-independent (returns dt). Tiny, branchy, all in registers.</li>
-<li><strong>Lazy PAK decoding</strong>: the file struct hands out
-compressed bytes; the decoder is a bit-stream state machine
-(<code>0x1d92e</code> init, <code>0x1d9e3</code> read n bits with a
-rotating 0x80 mask) that is only run by the read function
-<code>0x1d97a</code>. Dumping the buffer after "load" gives compressed
-noise, which is how we found it.</li>
-<li><strong>Inner loop of the first scene</strong> (0x29ea8..0x29ee1):
-<code>dst[i] = lut[(((a[i]&lt;&lt;2)+b[i])&lt;&lt;8) + c[i]]</code> over
-320x480 samples with three byte streams, one table lookup per pixel, row
-pointer advance with a pseudo random offset (<code>call 0x3b6cb</code>
-&amp; 0x1ff).</li>
+<li><strong>Reciprocals.</strong> The reciprocal table at 0x10dbd0
+(<code>65536 / d</code> for d = -1024..1024, used by the triangle setup)
+is read past its end by edges taller than 1024 rows. The values found
+there are the start-up random dither bytes that follow it in memory. The
+port keeps the same layout so those edges get the same
+"reciprocals".</li>
+<li><strong>Stale heap and stack.</strong> The greets scene's word blur
+reads the heap block headers around each word bitmap. The brain scene's
+camera starts from an uninitialised stack vector, which the second call
+turns into NaN and rescues with the sqrt wrapper's error return of 0.
+These bytes are data in <code>web/js/staledata.js</code>, taken from the
+original run.</li>
 </ul>
-<h2 id="static-recompilation-of-the-scenes-session-6">Static
-recompilation of the scenes (session 6)</h2>
-<p>Instead of porting each scene by hand, <code>re/x86js.py</code> turns
-the original machine code into JavaScript: an <code>objdump</code>
-listing of the PMODE/W flat image becomes one JS function per x86
-function (a <code>for(;;) switch(pc)</code> per function), the registers
-and flags are module variables, memory is a flat 128 MB
-<code>DataView</code> and the x87 stack lives in the runtime module next
-to it (<code>re/rc/</code>, an offline reference: the player runs the
-readable port). The x87 runs with the control word the C start-up loads,
-0x127f: 53-bit precision, round to nearest, so the x87 arithmetic is
-plain JavaScript double arithmetic (only stores to float32 round).
-(Sessions 6-14 modelled 24-bit precision: that came from emulator
-snapshots that lost the control word, after which Unicorn reported 0 and
-switched to 24 bits; see re/NOTES.md session 15.) <code>fist</code>
-rounds to nearest even, the chop-<code>frndint</code> helper
-(<code>__CHP</code>, 0x3b700) saves the control word, sets
-round-toward-zero, <code>frndint</code>, and restores it. Hardware and
-libc are replaced by a few natives: the present routines grab the
-320x200 / 320x240 / 320x480 index buffer and then play the harness's two
-60 Hz ISR ticks (the type-1 callbacks of the registry, among them the
-palette crossfade 0x260d5 that rewrites all 768 DAC values every tick),
-the poll 0x1ca79(0) hands out the song position and runs the type-0
-callbacks once per elapsed tick, files are read from the PAK, malloc is
-a bump allocator. The scene runs on a snapshot that holds only the
-0.35-0.39 MB of memory it reads (found by zeroing chunks of the dump
-until the output changed). The recompiled opening scene (0x29a81) and
-the dune scene (0x338a5) reproduce the Unicorn run bit for bit on 749 of
-752 flips (see re/NOTES.md Session 6 for the three exceptions).</p>
-<h2 id="hot-loops-replaced-by-javascript-session-15">Hot loops replaced
-by JavaScript (session 15)</h2>
-<p>The recompiled code is exact but slow where the original is a tight
-asm loop, so a few loops are written by hand from the listing and
-checked against the same golden frames:</p>
-<ul>
-<li><strong>0x2bb83 / 0x2bcfc, grid texture mapper</strong>: the screen
-is cut into 8x8 blocks; per block the u/v deltas of the four corner
-vertices (12-byte vertices, 41 or 33 per row) are turned into one 32-bit
-step register whose top byte is the v fraction and whose carry ripples
-into the 8-bit v integer through <code>add edx,ebp / adc bl,cl</code>
-pairs. The texel address is simply <code>bh = u</code>,
-<code>bl = v</code> inside a 64 KB aligned texture: no multiply at
-all.</li>
-<li><strong>0x2ae2f span loop</strong>: textured and shaded spans
-written two pixels per 16-bit store; the low bit of the pixel count is
-parked in bit 0 of the u-fraction register (<code>shr [esp],1</code>
-then <code>adc esi,0</code>) and tested after the loop to draw the odd
-last pixel.</li>
-<li><strong>0x2c1bb</strong>: a 5-point smoothing of a 320-wide plane,
-four pixels per dword; the first add of each group has no
-<code>adc</code>, so its carry is lost - the JS keeps that quirk.</li>
-<li><strong>0x38938</strong>: the people scene's 8x8 integer IDCT (the
-same arithmetic as <code>web/js/dct.js</code>). A trap found on the way:
-the Watcom <code>sqrt()</code> wrapper does <code>ftst</code> first and
-sends negative <em>and NaN</em> arguments to the math error handler,
-which returns 0.0. A scene (the second 0x32a9a call) normalises a vector
-made from uninitialised stack data, gets NaN, and relies on sqrt(NaN) =
-0 to fall back to (1,0,0); <code>Math.sqrt</code> returns NaN and the
-whole camera went NaN.</li>
-</ul>
+<h2 id="the-x87">The x87</h2>
+<p>The C start-up loads control word 0x127f (<code>finit; fldcw</code>
+at 0x43695): 53-bit precision, round to nearest. x87 arithmetic is then
+IEEE double arithmetic, and only stores to 32-bit floats round.
+Float-to-int conversions of the C code go through <code>__CHP</code>
+(0x3b700), which saves the control word, sets truncation,
+<code>frndint</code>s and restores it. Several projections store a
+quotient with <code>fst</code> and keep using the unrounded value on the
+stack: x from the unrounded 200/z (or 230/z), y from the stored float.
+The port does the same, otherwise a vertex moves by one pixel now and
+then.</p>
 </body>
 </html>

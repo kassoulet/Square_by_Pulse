@@ -1,7 +1,7 @@
 // Scene 0x390ab (from 3:36.2 to the end): "people".  117 grey 192x144 frames of a crowd (PEOPLE.LZW: LZW + an 8x8 DCT codec, js/lzw.js +
 // js/dct.js) are cross-faded with a sine-modulated brightness, the 160x120 middle is doubled to 320x240, smeared by the radial zoom blur
 // and the PULSE / SQUARE / 1997 box (logo.raw) is stamped on top.  The playback speed jumps back up every 32 rows of the music and decays.
-// After the 117th frame the sequence starts again (the demo keeps looping it after the music has ended).
+// After the 117th frame the sequence starts again; the scene (and the demo) ends when the song position drops back to <= 8 (the module looping).
 import { f32, trunc, pow, noise, SAT127, FB, W } from '../engine.js';
 import { zoomBlur } from '../gfx.js';
 import { lzwDecode } from '../lzw.js';

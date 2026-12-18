@@ -30,6 +30,16 @@ const ev = async e => { const r = await send('script.evaluate', { expression: e,
 const nav = async u => send('browsingContext.navigate', { context: ctx, url: u, wait: 'complete' });
 let fails = 0; const check = (ok, msg) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg); if (!ok) fails++; };
 
+// 1. the other pages
+const base = url.replace(/[^/]*$/, '');
+for (const p of ['index.html', 'about.html', 'porting.html', 'writeups/WRITEUP-effects.html', 'writeups/WRITEUP-asm.html']) {
+  await nav(base + p);
+  await ev("Promise.all([...document.images].map(i => { i.loading = 'eager'; return i.decode().catch(() => 0); }))");   // lazy images below the fold
+  if (p === 'index.html') for (let i = 0; i < 120 && !(await ev('window.demoReady')); i++) await sleep(500);   // let the worker load before leaving the page
+  const r = await ev("JSON.stringify({t:document.title,imgs:[...document.images].length,broken:[...document.images].filter(i=>!i.complete||!i.naturalWidth).map(i=>i.src),links:[...document.querySelectorAll('a[href]')].map(a=>a.getAttribute('href')).filter(h=>!/^(https?:|#|\\?)/.test(h))})");
+  const o = JSON.parse(r); const bad = []; for (const h of o.links) { const u = new URL(h, base + p).href; const s = await fetch(u).then(x => x.status).catch(() => 0); if (s !== 200) bad.push(h + ':' + s); }
+  check(o.broken.length === 0 && bad.length === 0, `${p}: "${o.t}", ${o.imgs} images, ${o.links.length} local links` + (o.broken.length ? ' broken images ' + o.broken.join(' ') : '') + (bad.length ? ' broken links ' + bad.join(' ') : ''));
+}
 // 2. the shipped files: no recompiled x86 code, no emulator
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
 const rc = walk(WEB).filter(f => !f.includes('/tools/') && (/\.m?js$/.test(f) ? /gen\.mjs|x86rt|recompile\//.test(fs.readFileSync(f, 'utf8'))

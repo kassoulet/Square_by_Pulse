@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="generator" content="pandoc" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
-  <title>SQUARE - effects (inventory, not yet ported)</title>
+  <title>SQUARE - how each scene is drawn</title>
   <style>
     /* Default styles provided by pandoc.
     ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
@@ -50,67 +50,318 @@
 <nav id="wunav"><a href="../index.html">&larr; the demo</a> <a href="WRITEUP-asm.html">asm</a> <a href="WRITEUP-effects.html">effects</a> <a href="https://github.com/kassoulet/Square_by_Pulse">README on GitHub</a></nav>
 <nav id="TOC" role="doc-toc">
 <ul>
-<li><a href="#square---effects-inventory-not-yet-ported"
-id="toc-square---effects-inventory-not-yet-ported">SQUARE - effects
-(inventory, not yet ported)</a>
+<li><a href="#square---how-each-scene-is-drawn"
+id="toc-square---how-each-scene-is-drawn">SQUARE - how each scene is
+drawn</a>
 <ul>
-<li><a href="#the-people-scene-ported"
-id="toc-the-people-scene-ported">The people scene (ported)</a></li>
-<li><a href="#scenes-run-from-the-recompiled-original-code-session-6"
-id="toc-scenes-run-from-the-recompiled-original-code-session-6">Scenes
-run from the recompiled original code (session 6)</a></li>
+<li><a href="#the-engine-enginejs" id="toc-the-engine-enginejs">The
+engine (<code>engine.js</code>)</a></li>
+<li><a href="#the-scenes-in-order" id="toc-the-scenes-in-order">The
+scenes, in order</a>
+<ul>
+<li><a href="#opening-0x29a81-000-plasmajs"
+id="toc-opening-0x29a81-000-plasmajs">Opening, 0x29a81 (0:00,
+<code>plasma.js</code>)</a></li>
+<li><a href="#bulbs-0x366f2-021-bulbsjs-object3djs"
+id="toc-bulbs-0x366f2-021-bulbsjs-object3djs">Bulbs, 0x366f2 (0:21,
+<code>bulbs.js</code>, <code>object3d.js</code>)</a></li>
+<li><a href="#planet-0x305f7-052-planetjs-scene--module-orbjs"
+id="toc-planet-0x305f7-052-planetjs-scene--module-orbjs">Planet, 0x305f7
+(0:52, <code>planet.js</code> scene + module,
+<code>orb.js</code>)</a></li>
+<li><a href="#molecules-0x1faa1-113-moleculesjs-moleculejs"
+id="toc-molecules-0x1faa1-113-moleculesjs-moleculejs">Molecules, 0x1faa1
+(1:13, <code>molecules.js</code>, <code>molecule.js</code>)</a></li>
+<li><a href="#blue-wireframe-0x2edbd-118-wirejs-cubefieldjs"
+id="toc-blue-wireframe-0x2edbd-118-wirejs-cubefieldjs">Blue wireframe,
+0x2edbd (1:18, <code>wire.js</code>, <code>cubefield.js</code>)</a></li>
+<li><a href="#dna-and-the-secret-zebou-0x31f0a-140-zeboujs"
+id="toc-dna-and-the-secret-zebou-0x31f0a-140-zeboujs">DNA and the secret
+zebou, 0x31f0a (1:40, <code>zebou.js</code>)</a></li>
+<li><a href="#greets-0x28f64-148-greetsjs-fontjs"
+id="toc-greets-0x28f64-148-greetsjs-fontjs">Greets, 0x28f64 (1:48,
+<code>greets.js</code>, <code>font.js</code>)</a></li>
+<li><a href="#canyon-0x243a9-212-canyonjs-scene--module-rlejs"
+id="toc-canyon-0x243a9-212-canyonjs-scene--module-rlejs">Canyon, 0x243a9
+(2:12, <code>canyon.js</code> scene + module,
+<code>rle.js</code>)</a></li>
+<li><a href="#tunnel-0x34674-250-tunneljs"
+id="toc-tunnel-0x34674-250-tunneljs">Tunnel, 0x34674 (2:50,
+<code>tunnel.js</code>)</a></li>
+<li><a href="#embers-0x33b7e-300-embersjs"
+id="toc-embers-0x33b7e-300-embersjs">Embers, 0x33b7e (3:00,
+<code>embers.js</code>)</a></li>
+<li><a href="#brain-0x32a9a-twice-311-and-331-brainjs"
+id="toc-brain-0x32a9a-twice-311-and-331-brainjs">Brain, 0x32a9a, twice
+(3:11 and 3:31, <code>brain.js</code>)</a></li>
+<li><a href="#cubes-0x2f420-319-cubesjs-cubefieldjs-pathjs"
+id="toc-cubes-0x2f420-319-cubesjs-cubefieldjs-pathjs">Cubes, 0x2f420
+(3:19, <code>cubes.js</code>, <code>cubefield.js</code>,
+<code>path.js</code>)</a></li>
+<li><a href="#dune-0x338a5-327-dunejs"
+id="toc-dune-0x338a5-327-dunejs">Dune, 0x338a5 (3:27,
+<code>dune.js</code>)</a></li>
+<li><a href="#people-0x390ab-336-to-the-end-peoplejs-lzwjs-dctjs"
+id="toc-people-0x390ab-336-to-the-end-peoplejs-lzwjs-dctjs">People,
+0x390ab (3:36 to the end, <code>people.js</code>, <code>lzw.js</code>,
+<code>dct.js</code>)</a></li>
+</ul></li>
 </ul></li>
 </ul>
 </nav>
-<h1 id="square---effects-inventory-not-yet-ported">SQUARE - effects
-(inventory, not yet ported)</h1>
-<p><img src="figures/pak_textures.png" alt="PAK textures" /></p>
-<p>The scene list below comes from the file names the code loads
-(strings 0x101000-0x102500) and the order of the scene calls in
-<code>main</code>; the effects themselves are not analysed yet.</p>
-<p>Canyon fly-through (<code>canyon.fpl/.fbp/.fad</code>), molecules
-(<code>caffeine</code>, <code>ecstasy</code>, <code>c6h12o5</code>,
-<code>dna</code> <code>.mol</code>), pinblob, cubes
-(<code>cubes.fpl</code>, <code>rayes</code>, <code>back2</code>), planet
-(<code>plnt.*</code>, <code>sunflare</code>), brain / x-ray vertebrae
-(<code>senseof</code>, <code>braino2</code>, <code>dunetex</code>),
-tunnel (<code>tunnel.gst/.fad</code>, <code>krol1..3</code>), bjork
-scene (<code>cr1..5</code>, <code>palflow</code>,
-<code>*bulbe/*spike.dat</code>), plasma, title/logo, people
-(<code>people.lzw</code>), the "secret zebou" picture
-(<code>zebou.lzw</code>). Music: <code>SQUADEMO.XM</code>, 263 s, 56
-orders. The code reads the music position as order*64+row, so every
-scene is a function of music position and a 60 Hz tick counter.</p>
-<h2 id="the-people-scene-ported">The people scene (ported)</h2>
-<p><img src="figures/people_scene_player.png"
-alt="people scene in the JS player" /></p>
-<p>Last scene (<code>0x390ab</code>, from 3:38): 117 grey DCT frames
-from <code>PEOPLE.LZW</code> (<code>web/js/lzw.js</code> +
-<code>dct.js</code>) are cross-faded with a sine-modulated brightness
-(<code>people.js</code>), the 160x120 window is doubled to 320x240, then
-a <strong>radial zoom blur</strong> (<code>blur.js</code>, guest
-<code>0x2a8e8</code> + the generated code at <code>0x58000</code>)
-smears each pixel along a bilinear sample taken toward a centre that two
-sums of three sines wander around, and the PULSE / SQUARE / 1997 /
-LOGOUT box from <code>logo.raw</code> (read from the original
-<code>SQUARE.PAK</code> in the browser) is stamped on top. Blend,
-upsample, blur and logo are bit-exact against the original run under
-Unicorn; the frame position and the palette fade-in are modelled. See
-<code>re/NOTES.md</code> (Session 5).</p>
-<h2 id="scenes-run-from-the-recompiled-original-code-session-6">Scenes
-run from the recompiled original code (session 6)</h2>
-<p>The opening <strong>portrait</strong> scene (0x29a81, 0:00-0:21,
-shown 320x480 on a 4:3 screen) and the <strong>dune</strong> scene
-(0x338a5, 3:28-3:32: the texture dunetex.raw scaled by a double, a ramp,
-noise 0x1e27a and the radial blur 0x2a8e8, palette crossfade by the ISR)
-were first run as the original code translated to JS; they are now
-hand-written modules (<code>web/js/scenes/plasma.js</code>,
-<code>web/js/scenes/dune.js</code>) like every other scene, and the
-translation (<code>re/rc/</code>) is kept offline only, as the oracle
-the port is diffed against. In the portrait scene the per-pixel loop
-0x29ea8 is
-<code>dst[i] = lut[(((a[i]&lt;&lt;2)+b[i])&lt;&lt;8)+c[i]]</code> with a
-random row offset, then the line drawer 0x2c25b and the blend 0x31c33
-draw the title.</p>
+<h1 id="square---how-each-scene-is-drawn">SQUARE - how each scene is
+drawn</h1>
+<p>square (Pulse, 1998) is fifteen scene calls on one engine. This
+write-up describes what each scene computes, as the readable port does
+it (<code>web/js/scenes/*.js</code> and the shared modules in
+<code>web/js/</code>). The addresses are those of the original's
+functions in the unpacked image. Every module was checked against the
+original: per routine by the unit oracle (127 cases), per scene against
+captured frames, and the whole chained run against an uninterrupted
+emulator run of the original (frames 0-7890, 0 differing pixels and
+palettes). How that was done is in <a href="../porting.html">the porting
+page</a> and <code>re/NOTES.md</code>.</p>
+<p><img src="web/assets/g4500.webp"
+alt="the canyon scene, frame 4500" /></p>
+<h2 id="the-engine-enginejs">The engine (<code>engine.js</code>)</h2>
+<p><strong>Time.</strong> A 60 Hz MIDAS timer callback (0x1c0a3) ticks a
+counter and runs the type-1 callbacks of an 8-slot registry (0x1c9c5
+add, 0x1ca49 remove). A scene's poll (0x1ca79(0) / 0x1cab2) runs the
+type-0 callbacks once per tick elapsed since the last poll and returns
+that count (dt), so animations advance by elapsed time, not by frame.
+The song position is <code>order * 64 + row</code> of the XM module, and
+every scene loops until it passes the scene's end row. In the port, as
+in the emulator runs it was checked against, each flip is followed by
+two ticks (30 frames per second). Frame k is therefore shown at k/30
+s.</p>
+<p><strong>Palette.</strong> Every scene works on two palettes: palA
+(the scene's) and palB (the one it fades from). The callback 0x260d5
+moves a crossfade weight toward its target by a step each tick, then
+rewrites all 768 DAC values as <code>palA*(1-w) + palB*w</code>,
+optionally inverted (63-v). "Fade from white", "from black", "from
+grey", "from the inverse" (0x26220..0x26408) only fill palB and set the
+step. Most of the demo's flashes (every 16 or 32 rows) are a fade from
+the inverse or from white over a few ticks.</p>
+<p><strong>Colour tables.</strong> Most effects never compute a colour.
+A 256x256 table (a <code>.fad</code> in buffer 7, a <code>.gst</code> in
+buffer 6, or the multiply table
+<code>lut[c*256+x] = min(255, c*x/128)</code> in buffer 8) maps a pair
+of bytes to a byte:</p>
+<ul>
+<li><code>tableBlend</code> 0x2c4c0 lays a picture over the frame;</li>
+<li><code>fadMix</code> 0x2c558 lights a picture by a glow;</li>
+<li><code>gstMix</code> 0x2bfee adds two glows;</li>
+<li><code>rowShade</code> 0x2c154 shades each row by an offset plus a
+2-bit random dither.</li>
+</ul>
+<p><strong>Buffers.</strong> There are nine 64 KB buffers on 64 KB
+boundaries (textures; the 9th holds the multiply table) and a 320-wide
+back buffer of up to 480 rows with 8 guard rows above it. Several
+effects read past the edge of their plane into the neighbouring one, and
+the port keeps that layout (<code>E.mem</code>, <code>E.frameMem</code>)
+so they read the same bytes.</p>
+<p><strong>Shared effects</strong> (<code>gfx.js</code>,
+<code>raster.js</code>, <code>grid.js</code>):</p>
+<ul>
+<li><strong>Grid texture mapper</strong> (0x2bb83/0x2bcfc): the screen
+is cut into 8x8 blocks, and texture coordinates are interpolated between
+the 41x26 (or 33x33) grid vertices. Warping the vertices with noise
+gives the plasmas, the dune and the skies.</li>
+<li><strong>Radial zoom blur</strong> (0x2a8e8 plus code it generates at
+0x58000): each pixel takes a bilinear sample further from a centre.</li>
+<li><strong>Glow plane</strong> (0x31c86):
+<code>glow = SAT[(glow&gt;&gt;2 &amp; 31) + frame]</code>, four bytes
+per 32-bit add, carries included.</li>
+<li><strong>Blurs</strong>: summed-area (box) blurs 0x26673/0x26493, the
+13-tap diamond blur 0x2b6a6, and the five-tap smoothing 0x2c1bb.</li>
+<li><strong>Wandering stripes</strong> 0x2c861: 32 vertical bands that
+drift toward random targets.</li>
+<li><strong>Sparkles</strong> 0x2c02e.</li>
+<li><strong>Rasterizers</strong>: 16.16 fixed-point triangles (flat
+0x2b595, Gouraud 0x2b2ab, textured and shaded 0x2ae2f) and antialiased
+lines 0x2b9cd with clipping 0x2c9ce.</li>
+<li><strong>Pseudo-random curves</strong> <code>noise</code> 0x1e27a:
+three sines whose frequencies, phases and amplitudes come from a noise
+table. Every "wandering" camera, light and centre in the demo is one of
+these.</li>
+</ul>
+<p><strong>Start-up</strong> (<code>engine.js startupTables</code>,
+<code>canyon.js</code>, <code>planet.js</code>). Before the first scene,
+<code>main</code> does three things:</p>
+<ul>
+<li>it computes the planet's sphere and the canyon's cave (a 64x64x32
+density field turned into a mesh by marching cubes, 35440 vertices and
+70918 faces);</li>
+<li>it draws 176337 random numbers while doing so;</li>
+<li>it fills a 2-bit dither table and a 7-bit noise table from
+rand().</li>
+</ul>
+<h2 id="the-scenes-in-order">The scenes, in order</h2>
+<h3 id="opening-0x29a81-000-plasmajs">Opening, 0x29a81 (0:00,
+<code>plasma.js</code>)</h3>
+<p><strong>Part 1</strong> is shown at 320x480: the compo2.raw portrait.
+A sun flare (sunflare.raw, halved and cut to a disc) pops up at a random
+place every 8 rows, grows and fades. The flares feed a 320x240 glow
+plane that a 4-tap blur smears every frame. That plane, doubled to 480
+rows with a random dither, lights the portrait through the multiply
+table. A flicker callback (0x29a3b, decaying with random kicks)
+crossfades the result with the plain portrait.</p>
+<p><strong>Part 2</strong> (row 0x3c) brings the portrait into focus
+with a shrinking box blur over its summed-area table. At row 0x70 a
+plasma replaces it: plasma.raw through a sliding remap, mapped through a
+noise-warped grid. Under both, the lower 128 rows show the sqre.raw
+"SQUARE" logo through a widening row blur and a smearing 7-tap glow,
+coloured by title.gst. The scene ends on a white frame.</p>
+<h3 id="bulbs-0x366f2-021-bulbsjs-object3djs">Bulbs, 0x366f2 (0:21,
+<code>bulbs.js</code>, <code>object3d.js</code>)</h3>
+<ul>
+<li><strong>Objects</strong>: six pairs of flat-file objects
+(3bulbe/3spike, then 1bulbe/1spike) stand on a ring. They are
+environment-mapped from palflow.raw with coordinates taken from their
+normals.</li>
+<li><strong>Room</strong>: an ellipsoid room (a ray grid into palflow's
+third buffer) lit by three wandering lights.</li>
+<li><strong>Camera</strong>: a Catmull-Rom path (bjork.fpl); the objects
+rise and sink with it.</li>
+<li><strong>Edges and glow</strong>: the bulbs get antialiased wireframe
+edges, and every visible face drops a glow sprite into a plane that is
+blended on.</li>
+<li><strong>Overlays</strong>: a planet wireframe hangs over everything,
+and in patterns 3-7 the pictures cr1..cr5 are stamped in with a
+jitter.</li>
+</ul>
+<h3 id="planet-0x305f7-052-planetjs-scene--module-orbjs">Planet, 0x305f7
+(0:52, <code>planet.js</code> scene + module, <code>orb.js</code>)</h3>
+<ul>
+<li><strong>Camera</strong>: a B-spline path (planet.fpl) around a
+sphere of 31 rings x 32 segments.</li>
+<li><strong>Sphere</strong>: textured with a moving plasma (plasma.raw
+through a grid warped by four random sine pairs) and shaded by latitude
+through plnt.fad. Its night half is filled flat.</li>
+<li><strong>Projection detail</strong>: x uses the unrounded quotient
+230/z and y the stored float, exactly as the asm's <code>fst</code>
+leaves them.</li>
+<li><strong>Sky</strong>: plnt.raw through a grid of rays that turns
+with the clock, shaded per row by the stripes.</li>
+<li><strong>Glows</strong>: a soft radial glow sits on the planet. When
+the sun peeks past the rim, a flare burns into a glow plane that is
+blurred and fed back.</li>
+<li><strong>Lettering</strong>: later, pulse.raw comes into focus and a
+line drawing (pulse.orb: lines, grids and dashed arcs that grow in) is
+drawn over it.</li>
+</ul>
+<h3 id="molecules-0x1faa1-113-moleculesjs-moleculejs">Molecules, 0x1faa1
+(1:13, <code>molecules.js</code>, <code>molecule.js</code>)</h3>
+<p>Fifteen ball-and-stick models fall slowly through space, each turning
+on its own. They are c6h12o5, caffeine and ecstasy (from .mol files) and
+a generated wheel whose spokes wobble with noise. One that falls out at
+the bottom comes back at the top.</p>
+<p>A camera circles them. Each model is drawn twice: first black and
+thick as an outline, then the bonds and balls in two dark greens. The
+stonedf.raw picture is laid over everything except its key colour.</p>
+<h3 id="blue-wireframe-0x2edbd-118-wirejs-cubefieldjs">Blue wireframe,
+0x2edbd (1:18, <code>wire.js</code>, <code>cubefield.js</code>)</h3>
+<p>This is the cube field of the cubes scene (same engine, same path),
+without the sparkle and zoom stages. From row 0x3bf a box blur of a grey
+picture breathes over it. From row 0x44f the inverted rayes picture
+flickers in through the multiply table.</p>
+<h3 id="dna-and-the-secret-zebou-0x31f0a-140-zeboujs">DNA and the secret
+zebou, 0x31f0a (1:40, <code>zebou.js</code>)</h3>
+<p>fond2.raw carries a DNA model (dna.mol) as antialiased wireframe,
+drawn twice: in place, and mirrored and stretched. The camera wanders on
+noise curves. On every new song row, one frame of the ZEBOU.LZW
+animation (68 frames) is stamped in colour 0x55 with a 0-4 pixel random
+jitter. The rows are shaded by the stripes, and the palette flashes
+inverted every 32 rows.</p>
+<p>The wire drawer (0x1e963) tests each bond's depth on the next bond's
+first atom. For the last bond it reads a word past the array, which in
+the original run says "behind": that bond is never drawn.</p>
+<h3 id="greets-0x28f64-148-greetsjs-fontjs">Greets, 0x28f64 (1:48,
+<code>greets.js</code>, <code>font.js</code>)</h3>
+<p>A noise-warped copy of baby.raw feeds back on itself next to its
+mirror image: the previous frame is squeezed to 256 columns, warped
+again and passed through a byte curve. Meanwhile the 15 greeting words
+fly toward the viewer, each blurred more the further it is from the
+focus distance. The word bitmaps are heap blocks, and their blur reads
+the block headers around them (data in <code>staledata.js</code>).</p>
+<p>From row 0x640, nynaeve.raw comes into focus on a 320x240 screen; at
+row 0x6a0 it fades to dark blue.</p>
+<h3 id="canyon-0x243a9-212-canyonjs-scene--module-rlejs">Canyon, 0x243a9
+(2:12, <code>canyon.js</code> scene + module, <code>rle.js</code>)</h3>
+<p>A flight through the start-up cave along a Catmull-Rom path
+(canyon.fpl).</p>
+<ul>
+<li><strong>Faces</strong>: canyon.fbp is a stream of face toggles read
+every 0.25 path units, so the cave opens and closes as the flight goes
+on.</li>
+<li><strong>Drawing</strong>: faces are depth-sorted into 2048 buckets,
+textured with ice.raw and shaded by the angle to a wandering sun (with a
+flare sprite when the sun is visible). Edges are antialiased.</li>
+<li><strong>Music</strong>: the palette brightness pulses with
+beat.dat.</li>
+<li><strong>Late overlays</strong>: molecules are drawn inverted over
+the cave, and run-length coded pictures (0xfd..0xff = transparent runs)
+are laid on top.</li>
+</ul>
+<h3 id="tunnel-0x34674-250-tunneljs">Tunnel, 0x34674 (2:50,
+<code>tunnel.js</code>)</h3>
+<p>A tube of 32 rings x 16 segments, with radii and twists from noise
+curves, scrolls toward the camera. It is drawn twice per frame from two
+cameras on noise paths, each segment as two flat-shaded triangles with
+antialiased edges. The result is mixed with fond.raw through tunnel.gst,
+with run-length coded pictures jittered on top. From row 0x9ae the
+krol1..3 pictures zoom in on the beats.</p>
+<h3 id="embers-0x33b7e-300-embersjs">Embers, 0x33b7e (3:00,
+<code>embers.js</code>)</h3>
+<p>Up to 625 points of a 25x25 grid are pushed through three noise
+fields into 3D and drawn as soft 4x4 dots. They feed a slowly decaying
+glow plane that a 7-tap blur turns into trails, laid over stoned.raw
+through silent.fad. From row 0xa60 a zooming texture grid joins in. The
+scene ends on one black frame.</p>
+<h3 id="brain-0x32a9a-twice-311-and-331-brainjs">Brain, 0x32a9a, twice
+(3:11 and 3:31, <code>brain.js</code>)</h3>
+<p>The braino2.dat mesh is Gouraud-shaded by a light on a noise path,
+seen by a circling camera, and depth-sorted into 128 buckets. On every
+beat its edges flash as antialiased lines scaled out from the centre.
+The frame decays into a glow plane laid over senseof.raw through
+brain.fad.</p>
+<p>The camera's up vector is a local variable the code never
+initialises: its first value is whatever the stack held. That decides
+how the brain is turned on the first call (data in
+<code>staledata.js</code>, from the real run). On the second call it is
+garbage, and the sqrt wrapper's error return turns it into (1,0,0).</p>
+<h3 id="cubes-0x2f420-319-cubesjs-cubefieldjs-pathjs">Cubes, 0x2f420
+(3:19, <code>cubes.js</code>, <code>cubefield.js</code>,
+<code>path.js</code>)</h3>
+<p>A 17x17 field of cubes bob on their own sines over a grid, seen from
+a spline camera path (cubes.fpl).</p>
+<ul>
+<li><strong>Planes</strong>: the faces are filled flat, shaded by depth
+into a second plane and outlined.</li>
+<li><strong>Depth blur</strong>: the picture is blurred twice (13-tap
+diamond) into two more planes, and the three are mixed by depth: near is
+sharp, far is blurred.</li>
+<li><strong>Finish</strong>: the result is shaded per row by the
+stripes, turned into sparkles and zoom-blurred around a noise-driven
+centre.</li>
+<li><strong>Palette</strong>: it flips to its inverse every 16th
+row.</li>
+</ul>
+<h3 id="dune-0x338a5-327-dunejs">Dune, 0x338a5 (3:27,
+<code>dune.js</code>)</h3>
+<p>dunetex.raw is mapped through a 41x26 grid that three layers of sine
+noise keep wobbling, then smeared by the radial zoom blur. Every 16 rows
+the palette flips to its negative and fades back.</p>
+<h3 id="people-0x390ab-336-to-the-end-peoplejs-lzwjs-dctjs">People,
+0x390ab (3:36 to the end, <code>people.js</code>, <code>lzw.js</code>,
+<code>dct.js</code>)</h3>
+<p>PEOPLE.LZW holds 117 grey 192x144 frames of a crowd: LZW, then an 8x8
+integer DCT codec. They are cross-faded with a sine-modulated
+brightness. The middle 160x120 is doubled to 320x240 and zoom-blurred,
+and the PULSE / SQUARE / 1997 box (logo.raw) is stamped on top. Playback
+speed jumps up every 32 rows and decays.</p>
+<p>The scene, and the demo, ends when the song position drops back to
+&lt;= 8, i.e. when the module loops to its start. <code>main</code> then
+stops the music and returns to text mode.</p>
 </body>
 </html>

@@ -1,0 +1,50 @@
+/* site.css - shared look of the SQUARE port pages (copied from the 303 and kkowboy ports) (player page sections, about.html, porting.html). Dark like the player. */
+:root{--bg:#0b0b10;--fg:#d8d8e0;--mut:#9a9aa8;--ac:#ff5d8f;--bd:#33333f;--pn:#15151d;--code:#17171f;color-scheme:dark}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,sans-serif}
+a{color:var(--ac)}
+code{background:var(--code);padding:1px 4px;border-radius:3px;font-size:.92em;overflow-wrap:anywhere}
+pre{background:var(--code);border:1px solid var(--bd);border-radius:4px;padding:10px 12px;overflow-x:auto;font-size:12.5px;line-height:1.4}
+pre code{background:none;padding:0;overflow-wrap:normal}
+kbd{border:1px solid #777;border-radius:3px;padding:0 4px;background:#222;font-size:12px}
+table{border-collapse:collapse;margin:10px 0;display:block;overflow-x:auto;max-width:100%}
+td,th{border:1px solid var(--bd);padding:4px 10px;text-align:left;vertical-align:top}
+th{color:var(--mut);font-weight:600}
+/* top navigation, same on every page */
+nav.site{display:flex;gap:6px 16px;flex-wrap:wrap;justify-content:center;font-size:14px;padding:10px 16px 8px;border-bottom:1px solid var(--bd);width:100%}
+nav.site a{text-decoration:none}nav.site a:hover{text-decoration:underline}
+nav.site a.on{color:var(--fg);font-weight:600}
+nav.site .brand{color:var(--fg);font-weight:700;letter-spacing:2px;margin-right:6px}
+/* text pages */
+main.doc{max-width:46rem;margin:0 auto;padding:8px 16px 48px}
+main.doc h1{font-size:26px;letter-spacing:2px;margin:20px 0 4px}
+main.doc h2{font-size:19px;margin:34px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--bd)}
+main.doc h3{font-size:16px;margin:22px 0 6px}
+p.lead{color:var(--mut);margin-top:0}
+.note{background:var(--pn);border:1px solid var(--bd);border-left:3px solid var(--ac);border-radius:4px;padding:8px 12px;margin:12px 0}
+figure{margin:16px 0}figure img{width:100%;height:auto;display:block;border:1px solid var(--bd);background:#000}
+figcaption{font-size:13px;color:var(--mut);margin-top:4px}
+pre.ascii{font:12px/1.15 ui-monospace,monospace;background:#000;color:#cfc8a8;display:inline-block;max-width:100%}
+/* flow diagram (porting.html) */
+.flow{display:grid;grid-template-columns:1fr;gap:6px;margin:14px 0}
+.flow .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.flow .box{background:var(--pn);border:1px solid var(--bd);border-radius:4px;padding:6px 10px;font-size:13px}
+.flow .box b{color:var(--ac)}
+.flow .arr{color:var(--mut)}
+/* sections under the player (index.html) */
+.sec{width:100%;max-width:960px;padding:0 16px;margin:18px auto 0}
+.sec h2{font-size:17px;letter-spacing:1px;margin:0 0 8px;padding-bottom:4px;border-bottom:1px solid var(--bd)}
+.sec p{margin:6px 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin:8px 0}
+.card{background:var(--pn);border:1px solid var(--bd);border-radius:4px;padding:10px 12px;color:var(--fg);text-decoration:none;display:block}
+.card:hover{border-color:var(--ac)}
+.card b{color:var(--ac);display:block;margin-bottom:2px}
+.card span{font-size:13px;color:var(--mut)}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin:8px 0}
+.gal a{display:block;color:var(--fg);text-decoration:none;background:var(--pn);border:1px solid var(--bd);border-radius:4px;overflow:hidden}
+.gal a:hover,.gal a:focus-visible{border-color:var(--ac);outline:none}
+.gal img{width:100%;aspect-ratio:4/3;height:auto;display:block;background:#000}
+.gal span{display:block;font-size:12px;padding:4px 8px;color:var(--mut)}
+.gal span b{color:var(--fg);font-weight:600;font-variant-numeric:tabular-nums}
+footer.site{color:var(--mut);font-size:13px;text-align:center;padding:24px 16px 32px;max-width:960px;margin:0 auto}

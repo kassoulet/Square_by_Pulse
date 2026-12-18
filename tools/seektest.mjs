@@ -21,7 +21,10 @@ const fstat = [];
 // the golden captures of each scene call; the JUMP captures (started from a snapshot, not from the previous scene) are not the
 // chained run's history: they are listed but not compared
 const ASSET = ['rc29', 'rc366', 'rc305', 'rc1fa', 'rc2ed', 'rc31f', 'rc28f', 'rc243', 'rc34', 'rc33b', 'rc32a', 'rc2f4', 'rc338', 'rc32b', 'rc390'];
-const JUMP = new Set(['rc29', 'rc366', 'rc305', 'rc1fa', 'rc2ed', 'rc338']);   // rc29: JUMP from the boot snapshot taken at the opening's first flip (its seed is 481 draws into the scene)
+const JUMP = new Set(['rc29', 'rc366', 'rc305', 'rc1fa', 'rc2ed', 'rc338', 'rc32a']);
+// rc32a (brain, first call) is not a JUMP-clock capture but, like every rc asset, it was entered through the harness's JUMP stub with the stack
+// 4 bytes lower than main does (esp 0x14b0e8 vs 0x14b0ec): the scene's uninitialised up vector reads other stale bytes there (session 33).
+// The port uses the full run's bytes, so that golden is not compared; the full-run comparison below covers the scene.   // rc29: JUMP from the boot snapshot taken at the opening's first flip (its seed is 481 draws into the scene)
 const hash = (f, n, p) => { let h = 0x811c9dc5; for (let i = 0; i < n; i++) h = Math.imul(h ^ f[i], 0x1000193); for (let i = 0; i < p.length; i++) h = Math.imul(h ^ p[i], 0x1000193); return h >>> 0; };
 const H = [], start = [], stat = []; let s0 = -1, k0 = 0, t0 = performance.now(), fails = 0;
 { const d = new Demo(xm, files);
@@ -37,7 +40,7 @@ const H = [], start = [], stat = []; let s0 = -1, k0 = 0, t0 = performance.now()
       if (fs.existsSync(f)) { const g = fs.readFileSync(f); st.gold++; let d = 0; for (let i = 0; i < g.length; i++) d += frame[i] !== g[i]; if (d) { st.bad++; if (process.env.LIST && st.bad <= 12) console.log(`  scene ${s} frame ${k - k0} (${k}): ${d} pixels differ`); } } }
   }
   for (let s = 0; s < ASSET.length; s++) { const st = stat[s]; fails += st.bad;
-    console.log(`scene ${s} ${Demo.SCENES[s][1].name} (${ASSET[s]}): frames ${start[s]}-${start[s] + st.n - 1}, ` + (JUMP.has(ASSET[s]) ? 'JUMP-capture golden: not compared' : `${st.gold} compared with the golden, ${st.bad} differing`)); }
+    console.log(`scene ${s} ${Demo.SCENES[s][1].name} (${ASSET[s]}): frames ${start[s]}-${start[s] + st.n - 1}, ` + (JUMP.has(ASSET[s]) ? (ASSET[s] === 'rc32a' ? 'golden entered with the stack 4 bytes lower: not compared' : 'JUMP-capture golden: not compared') : `${st.gold} compared with the golden, ${st.bad} differing`)); }
   for (let s = 0; s < ASSET.length; s++) { const f = fstat[s]; if (f && f.n) { fails += f.px + f.pal; console.log(`scene ${s} ${Demo.SCENES[s][1].name} vs the full run: ${f.n} frames, ${f.px} pixel-differing ${f.first.join(' ')}; DAC compared on ${f.palN}, ${f.pal} differing`); } }
   console.log(`straight run: ${H.length} frames, ${((performance.now() - t0) / H.length).toFixed(1)} ms/frame; scene starts [${start.join(', ')}]`);
   const want = Demo.SCENES.map(x => x[0]); if (want.join() !== start.join()) { console.log('Demo.SCENES first frames differ from the run: ' + want.join()); fails++; } }
