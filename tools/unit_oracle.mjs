@@ -382,7 +382,7 @@ process.exitCode = fails ? 1 : 0;
   let lost = 0; for (let i = 0; i < 64000; i++) lost += img[i] < 0xfd && m[DST + i] !== img[i];
   rep('rleDecode 0x2ebdd (' + lost + ' literal bytes not restored)', diff(m, DST, 64000) + lost);
   R.m8.set(base3); m = R.m8.slice(0, 0x6400000);
-  call(0x2c439, { eax: bk, edx: ar + 0x10000 }); G.srcTableMix(m, bk, m, ar + 0x10000, m.subarray(ar + 0x60000));
+  call(0x2c439, { eax: bk, edx: ar + 0x10000, ebx: ar + 0x60000 }); G.srcTableMix(m, bk, m, ar + 0x10000, m.subarray((ar + 0x60000) & 0xffff0000));   // the table is the 64 KiB page of ebx (bl/bh are the index)
   rep('srcTableMix 0x2c439', diff(m, bk, 64000));
   let d = 0, n = 0;
   for (const [r, g, b] of [[0, 0, 0], [2047, 2047, 2047], [-40, 900, 3000], [1000, 300, 64], [513, 1500, 777], [31, 32, 33], [9999, -1, 1200]]) {
@@ -398,4 +398,20 @@ process.exitCode = fails ? 1 : 0;
     const q = call(0x24362, { eax: x, edx: y }) & 0xff; d += q !== +G.isMarked(m, bk, x, y); n++; }
   rep('markPixel/isMarked 0x24331/0x24362 (' + n + ' points)', d);
   process.exitCode = process.exitCode || (fails ? 1 : 0);
+}
+
+// ---- the canyon (canyon.js): field 0x216c8 + mesh 0x2242d (run at start-up), against the mesh in the rc243 state at the scene entry ----
+{
+  const C = await import('../web/js/canyon.js'), { Engine } = await import('../web/js/engine.js');
+  new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(new URL('../web/assets/rc243.bin.gz', import.meta.url))))), pak);
+  const E = new Engine(JSON.parse(fs.readFileSync(new URL('../web/assets/xm_times.json', import.meta.url))), pak, {});
+  const M = C.canyonMesh(E, C.canyonField());
+  const dv = new DataView(R.m8.buffer), u = a => dv.getUint32(a, true), fl = a => dv.getFloat32(a, true);
+  const nv = u(0x11c0b8), nf = u(0x11c0bc), VB = u(0x11b0ac), FB = u(0x11b0b0); let d = (nv !== M.nv) + (nf !== M.nf);
+  for (let v = 0; v < Math.min(nv, M.nv); v++) { const r = VB + 64 * v;
+    for (let k = 0; k < 3; k++) d += !Object.is(M.pos[3 * v + k], fl(r + 0xc + 4 * k)) + !Object.is(M.nrm[3 * v + k], fl(r + 0x24 + 4 * k));
+    d += (M.uv[2 * v] !== fl(r)) + (M.uv[2 * v + 1] !== fl(r + 4)); }
+  for (let f = 0; f < Math.min(nf, M.nf); f++) for (let k = 0; k < 3; k++) d += M.faces[3 * f + k] !== (u(FB + 24 * f + 4 * k) - VB) / 64;
+  console.log((d ? 'FAIL ' : 'ok   ') + 'canyonField 0x216c8 + canyonMesh 0x2242d (' + M.nv + ' vertices, ' + M.nf + ' faces; positions, normals, u/v, faces): ' + d + ' values differ');
+  if (d) process.exitCode = 1;
 }
