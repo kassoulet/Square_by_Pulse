@@ -21,7 +21,7 @@ const H = [], start = [], stat = []; let s0 = -1, k0 = 0, t0 = performance.now()
     if (s !== s0) { start[s] = k; s0 = s; stat[s] = { n: 0, bad: 0, gold: 0, ms: 0 }; k0 = k; }
     H[k] = hash(frame, 320 * rows, dac); const st = stat[s]; st.n++;
     if (!JUMP.has(ASSET[s])) { const f = `${GOLD}/g_${ASSET[s]}/f${String(2 * (k - k0)).padStart(4, '0')}.bin`;
-      if (fs.existsSync(f)) { const g = fs.readFileSync(f); st.gold++; for (let i = 0; i < g.length; i++) if (frame[i] !== g[i]) { st.bad++; break; } } }
+      if (fs.existsSync(f)) { const g = fs.readFileSync(f); st.gold++; let d = 0; for (let i = 0; i < g.length; i++) d += frame[i] !== g[i]; if (d) { st.bad++; if (process.env.LIST && st.bad <= 12) console.log(`  scene ${s} frame ${k - k0} (${k}): ${d} pixels differ`); } } }
   }
   for (let s = 0; s < ASSET.length; s++) { const st = stat[s]; fails += st.bad;
     console.log(`scene ${s} ${Demo.SCENES[s][1].name} (${ASSET[s]}): frames ${start[s]}-${start[s] + st.n - 1}, ` + (JUMP.has(ASSET[s]) ? 'JUMP-capture golden: not compared' : `${st.gold} compared with the golden, ${st.bad} differing`)); }

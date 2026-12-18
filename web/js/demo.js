@@ -27,7 +27,7 @@ export class Demo {
   // results: planet.js planetMesh, engine.js startupTables). [first frame, scene class]: the first frames are those of the port's
   // own straight run (web/tools/seektest.mjs checks them).
   static SCENES = [[0, Plasma], [632, Bulbs], [1573, Planet], [2203, Molecules], [2360, Wire], [3017, Zebou], [3262, Greets],
-    [3984, Canyon], [5122, Tunnel], [5423, Embers], [5751, BrainFirst], [5994, Cubes], [6234, Dune], [6354, BrainSecond], [6487, People]];
+    [3984, Canyon], [5122, Tunnel], [5423, Embers], [5752, BrainFirst], [5994, Cubes], [6234, Dune], [6354, BrainSecond], [6487, People]];
   constructor(xm, files) {   // xm: assets/xm_times.json; files: FILES by name, as Uint8Array
     this.E = new Engine(xm, pakOpen(files['SQUARE.PAK']), { 'people.lzw': files['PEOPLE.LZW'], 'zebou.lzw': files['ZEBOU.LZW'] });
     this.scene = null; this.onScene = null;

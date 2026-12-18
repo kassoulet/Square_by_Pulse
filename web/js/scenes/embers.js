@@ -23,7 +23,7 @@ export class Embers {
     for (const [k, n] of [[3, 'krol1.raw'], [4, 'krol2.raw'], [5, 'krol3.raw']]) E.loadRaw(n, E.tex(k), 256, 256, 0, 0, 1);
   }
   step(E) {
-    if (!(E.pos < 0xa7f)) { if (this.done) return false; this.done = true; E.invert = 0; E.back.fill(0, FB, FB + 64000); return false; }
+    if (!(E.pos < 0xa7f)) { if (this.done) return false; this.done = true; E.invert = 0; E.back.fill(0, FB, FB + 64000); E.present(E.back, FB, 200); return true; }
     const back = E.back, t = this.t;
     back.fill(0, FB, FB + 64000);
     // three noise directions that move the points
