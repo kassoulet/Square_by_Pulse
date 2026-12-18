@@ -112,9 +112,11 @@ export class Engine {
     if (first) for (let i = 0; i < w * h; i++) dst[i] = (dst[i] + first) & 255;
   }
 
-  // song position (order*64+row) at a tick: MIDASgetPlayStatus as the reference harness answers it
+  // song position (order*64+row) at a tick: MIDASgetPlayStatus as the reference harness answers it. Past the module's end (xm.length s)
+  // the player loops to the XM restart position, order 0 (header word at 0x42 of SQUADEMO.XM): the position starts again from 0, which
+  // is what ends the last scene (people.js). The reference harness kept the last row there instead.
   songPos(tick) {
-    const T = this.K.times, t = tick / 60; let lo = 0, hi = T.length;
+    const T = this.K.times, L = this.K.xm.length; let t = tick / 60; if (t >= L) t -= L; let lo = 0, hi = T.length;
     while (lo < hi) { const m = (lo + hi) >> 1; if (T[m] <= t) lo = m + 1; else hi = m; }
     const r = this.K.xm.rows[Math.max(0, lo - 1)]; return r[0] * 64 + r[1];
   }

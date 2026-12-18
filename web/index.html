@@ -22,7 +22,7 @@ button{background:#1d1d28;color:var(--fg);border:1px solid #444;border-radius:4p
 // The readable port (js/demo.js) runs in a worker (js/worker.js) that computes the frame the clock maps to: frame k is shown at
 // k/30 s (every flip is followed by two 60 Hz timer ticks, engine.js), the music time the original reads its song position at.
 const $=id=>document.getElementById(id),c=$('c').getContext('2d');c.fillStyle='#000';c.fillRect(0,0,320,200);c.fillStyle='#888';c.font='16px sans-serif';c.textAlign='center';c.fillText('press Play',160,100);
-const xm=await (await fetch('assets/xm_times.json')).json();let lastFrame=7890,dur=Math.min(xm.length,(lastFrame+1)/30);$('seek').max=Math.floor(dur);
+const xm=await (await fetch('assets/xm_times.json')).json();let lastFrame=7891,dur=Math.min(xm.length,(lastFrame+1)/30);$('seek').max=Math.floor(dur);
 const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 let cp,ac,playing=false,t0=0,w0=0,started=false;const now=()=>performance.now()/1000,cur=()=>playing?Math.min(dur,t0+now()-w0):t0;
 async function init(){if(started)return;started=true;const {ChiptuneJsPlayer}=await import('./vendor/chiptune3.js');ac=new AudioContext();cp=new ChiptuneJsPlayer({context:ac,repeatCount:0});cp.gain.connect(ac.destination);await new Promise(r=>cp.onInitialized(r));cp.play(music);playing=true;t0=0;w0=now();}

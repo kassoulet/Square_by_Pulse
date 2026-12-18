@@ -50,12 +50,11 @@ export class Demo {
     }
   }
   // yields {k, s, frame, rows, dac} for the frames k0, k0+1, ... of the given script (default: the whole demo)
-  // The script ends with the music (frame k is shown at k/30 s, the module lasts xm.length = 263.0 s: last frame 7890). The original's
-  // last scene (people, 0x390ab) runs until the song position drops back to <= 8, i.e. until MIDAS loops the module; the port's song
-  // position stops at the last row (engine.js songPos, the reference harness's answer), so that end is not modelled.
+  // The script ends when the last scene returns: people (0x390ab) stops once the song position drops back to <= 8, i.e. when the module
+  // has looped to its start (engine.js songPos); main then removes the palette callback, stops the music and goes back to text mode.
   *frames(script = this.script(), k0 = 0) {
-    let k = k0; const E = this.E, end = E.K.xm.length * 30;
-    for (const s of script) { if (k >= end) return; yield { k, s, frame: E.screen, rows: E.rows, dac: E.palShown }; k++; }
+    let k = k0; const E = this.E;
+    for (const s of script) { yield { k, s, frame: E.screen, rows: E.rows, dac: E.palShown }; k++; }
   }
   // Seek snapshot: the engine's whole state (Engine.save: every field but the constant data), taken between two scenes, when no
   // scene object is alive

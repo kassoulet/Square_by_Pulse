@@ -20,7 +20,8 @@ const H = [], start = [], stat = []; let s0 = -1, k0 = 0, t0 = performance.now()
   for (const { k, s, frame, rows, dac } of d.frames()) {
     if (s !== s0) { start[s] = k; s0 = s; stat[s] = { n: 0, bad: 0, gold: 0, ms: 0 }; k0 = k; }
     H[k] = hash(frame, 320 * rows, dac); const st = stat[s]; st.n++;
-    if (!JUMP.has(ASSET[s])) { const f = `${GOLD}/g_${ASSET[s]}/f${String(2 * (k - k0)).padStart(4, '0')}.bin`;
+    if (!JUMP.has(ASSET[s]) && k < xm.length * 30) {   // past the module's end the harness kept the last row (no loop): its frames are not the original's
+      const f = `${GOLD}/g_${ASSET[s]}/f${String(2 * (k - k0)).padStart(4, '0')}.bin`;
       if (fs.existsSync(f)) { const g = fs.readFileSync(f); st.gold++; let d = 0; for (let i = 0; i < g.length; i++) d += frame[i] !== g[i]; if (d) { st.bad++; if (process.env.LIST && st.bad <= 12) console.log(`  scene ${s} frame ${k - k0} (${k}): ${d} pixels differ`); } } }
   }
   for (let s = 0; s < ASSET.length; s++) { const st = stat[s]; fails += st.bad;
@@ -37,7 +38,7 @@ if (process.env.SEEK !== '0') {
     while (cur < k && step());
     return hash(last.frame, 320 * last.rows, last.dac);
   }
-  const N = H.length, T = [N - 1, 100, start[3] + 10, start[1], start[7] + 500, start[2] - 1, 40, start[14] + 700, start[9] + 5, start[5], 0, start[12] + 60, start[11] - 1, N - 1];
+  const N = H.length, T = [N - 1, N - 2, 100, start[3] + 10, start[1], start[7] + 500, start[2] - 1, 40, start[14] + 700, start[9] + 5, start[5], 0, start[12] + 60, start[11] - 1, N - 1];
   let bad = 0;
   for (const k of T) { const t = performance.now(), ok = seek(k) === H[k]; bad += !ok; console.log(`${ok ? 'ok  ' : 'FAIL'} seek to frame ${k} (scene ${Demo.sceneOf(k)}) ${(performance.now() - t).toFixed(0)} ms`); }
   console.log(bad ? bad + ' seeks differ' : `all ${T.length} seeks exact`); fails += bad;
