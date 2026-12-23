@@ -1,7 +1,7 @@
 #!/bin/bash
 # Regression run of every scene from its entry state (tools/port_test.mjs against tools/oracle_gold.mjs goldens, made on first use into G) + the unit oracle.
 cd "$(dirname "$0")/.."
-G=${G:-/tmp/pls_sqrf-agent}
+G=${G:-$HOME/tmp/claude/pls_sqrf-agent}
 run() { # scene asset N [pos]
   [ -f $G/g_$2/dac.json ] || node tools/oracle_gold.mjs re/rc/assets/$2.bin.gz $G/g_$2 $3 > /dev/null
   if [ -n "$4" ]; then POS=gold node tools/port_test.mjs $1 $G/g_$2/entry $G/g_$2 $3 | tail -1; else node tools/port_test.mjs $1 $G/g_$2/entry $G/g_$2 $3 | tail -1; fi

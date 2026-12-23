@@ -6,7 +6,7 @@ from unicorn import *
 from unicorn.x86_const import *
 R=lambda n:getattr(sys.modules['unicorn.x86_const'],'UC_X86_REG_'+n)
 HERE=os.path.dirname(os.path.abspath(__file__)); GAME=os.path.dirname(HERE)
-MEMF=os.environ.get('SQ_MEM','/tmp/claude-1000/-home-gautier-SynologyDrive-code-current-demoports/32c9b7ad-cb1e-451b-a282-9c45f32c7e6e/scratchpad/sq/mem.bin')
+MEMF=os.environ.get('SQ_MEM',os.path.expanduser('~/tmp/claude/claude-1000/-home-gautier-SynologyDrive-code-current-demoports/32c9b7ad-cb1e-451b-a282-9c45f32c7e6e/scratchpad/sq/mem.bin'))
 mu=Uc(UC_ARCH_X86,UC_MODE_32)
 TOP=0x40000000
 mu.mem_map(0,TOP)

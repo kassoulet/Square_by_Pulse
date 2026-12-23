@@ -1,6 +1,6 @@
 """rc_mal.py: record the guest malloc results (0x3b4bb entry: size in eax -> [size, ptr, header, next header]) of a scene run from a snapshot; replayed by re/rc/x86rt.mjs malloc (MS.q) so guest-heap-layout-dependent reads see the same bytes.  usage: OUT=mal.json LOAD=snap.pkl PYTHONPATH=. python3 rc_mal.py   (edit NF below = snapshot flip + scene flips)"""
 import sys,os,runpy,json
-sys.argv=['harness.py',os.environ.get('NF','3990'),'/tmp/claude-1000/dbg28png','100000']
+sys.argv=['harness.py',os.environ.get('NF','3990'),os.path.expanduser('~/tmp/claude/claude-1000/dbg28png'),'100000']
 import emucore as E
 from unicorn import *
 seq=[]; pend=[]

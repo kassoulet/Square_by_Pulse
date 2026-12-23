@@ -1,6 +1,6 @@
 // node tools/seektest.mjs : the player's timeline and seek path in node (web/js/demo.js, as web/js/worker.js runs it).
 // 1. One straight run of the whole script from frame 0: a hash of every frame (picture + DAC as shown); the first frame of every
-//    scene; and, where GOLD (default /tmp/pls_sqrf-agent) holds the golden frames of a scene (g_rcXXX/fNNNN.bin, from
+//    scene; and, where GOLD (default ~/tmp/claude/pls_sqrf-agent) holds the golden frames of a scene (g_rcXXX/fNNNN.bin, from
 //    tools/oracle_gold.mjs re/rc/assets/rcXXX.bin.gz), every frame of the chained run against them.
 // 2. A second Demo seeks like the worker: back to a scene-start snapshot (Demo.snapshot/restore) and replays; each target frame must
 //    hash the same as in the straight run.  Env SEEK=0 skips part 2.
@@ -9,7 +9,7 @@ import { Demo, FILES } from '../web/js/demo.js';
 const R = p => new URL('../' + p, import.meta.url);
 const xm = JSON.parse(fs.readFileSync(R('web/assets/xm_times.json'))), files = {};
 for (const n of FILES) files[n] = new Uint8Array(fs.readFileSync(R('web/assets/' + n)));
-const GOLD = process.env.GOLD || '/tmp/pls_sqrf-agent';
+const GOLD = process.env.GOLD || process.env.HOME + '/tmp/claude/pls_sqrf-agent';
 // FULL (default GOLD/full/gold): one uninterrupted Unicorn run of the original from boot (re/rc_gold.py with SNAPDIR, no LOAD/JUMP), whose
 // present hook fires twice per flip: frame k = fNNNN.bin with NNNN = 2k, DAC writes tagged as in port_test (<= 2k before frame k).
 // Every frame of the chained run is compared with it (pixels and the DAC shown) where it exists.
