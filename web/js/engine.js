@@ -2,7 +2,8 @@
 // the palette crossfade the 60 Hz timer interrupt runs, the frame flip, rand(), the start-up tables and the shared buffers.
 // Every scene module (js/scenes/*.js) works on one Engine object.
 //
-// Time model (the one the reference runs use): every flip is followed by two 60 Hz timer ticks, i.e. 30 frames per second.
+// Time model (the one the reference runs use): every flip is followed by two 60 Hz timer ticks, i.e. 30 frames per second (tpf = 2; the
+// player's ?fps=60 option uses tpf = 1). The original has no such limit: it flips as soon as a frame is drawn.
 // The song position is order*64+row of the XM at time tick/60 (assets/xm_times.json).
 //
 // Floating point: the original sets the x87 to 53-bit precision, round to nearest (control word 0x127f), so its arithmetic is plain
@@ -66,7 +67,9 @@ export const CALLBACKS = {
 
 export class Engine {
   // xm: assets/xm_times.json; pak: js/pak.js pakOpen(SQUARE.PAK); files: other original files by lower-case name (people.lzw, zebou.lzw)
-  constructor(xm, pak, files = {}) {
+  constructor(xm, pak, files = {}, tpf = 2) {
+    this.holdFlight = true;            // scenes/canyon.js, tpf = 1 only: keep the flight at its 30-picture speed (tools/ratecheck.mjs turns it off)
+    this.tpf = tpf;                    // 60 Hz timer ticks per flip: 2 = the player's 30 pictures a second, 1 = the smooth mode's 60
     this.K = { xm, times: xm.rows.map(r => r[2]), pak, files, tables: startupTables() };   // constant: not part of a checkpoint
     this.tick = 0; this.lastTick = 0; this.pos = 0;
     this.seed = this.K.tables.seed;
@@ -150,10 +153,10 @@ export class Engine {
   fadeFromGray(n) { const A = this.palA, B = this.palB; for (let i = 0; i < 768; i += 3) B[i] = B[i + 1] = B[i + 2] = trunc((30 * A[i] + 60 * A[i + 1] + 10 * A[i + 2]) / 100); this.fadeTo(n); }   // 0x26353
   fadeFromInverse(n) { for (let i = 0; i < 768; i++) this.palB[i] = this.palA[i] ^ 63; this.fadeTo(n); }   // 0x26408
 
-  // the flip (0x1d0cf / 0x1d1b5 / 0x1d231): the picture and the DAC as shown, then the two timer ticks until the next frame
+  // the flip (0x1d0cf / 0x1d1b5 / 0x1d231): the picture and the DAC as shown, then the timer ticks (tpf) until the next frame
   present(buf, off, rows) {
     this.rows = rows; this.screen.set(buf.subarray(off, off + W * rows)); this.palShown.set(this.dac);
-    for (let k = 0; k < 2; k++) { this.runCallbacks(1); this.tick++; }
+    for (let k = 0; k < this.tpf; k++) { this.runCallbacks(1); this.tick++; }
     this.frames = (this.frames || 0) + 1;
   }
 

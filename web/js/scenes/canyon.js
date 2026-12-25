@@ -203,7 +203,10 @@ export class Canyon {
         scaledSprite(back, FB, x - r, y - r, x + r, y + r, E.tex(1), 0, 0x100, 0x100, 70 * n, SAT127);
       }
     }
-    this.t = f32(dt * 0.00611 + this.t + this.t / 1000);
+    // the flight: 0.00611 per tick, plus a thousandth of the path position per drawn frame. That second part depends on the frame rate; at 60
+    // pictures a second the original would reach the end of the path about 9 s before the music does. The smooth mode (E.tpf = 1) therefore
+    // adds half of it per frame, which keeps the 30-picture speed: a choice of this port, not the original's code
+    this.t = f32(dt * 0.00611 + this.t + this.t / (E.tpf === 1 && E.holdFlight ? 2000 : 1000));
     // after row 0x8d0: s, repsh, rep laid over with a jitter (new on every row), and the first 5 columns cleared
     if (E.pos > 0x8d0) {
       const X = this.xoff, Y = this.yoff;

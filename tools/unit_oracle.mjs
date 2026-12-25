@@ -9,10 +9,14 @@ import { SAT127 } from '../web/js/engine.js';
 import { blur13, planeTables, planeMix, rowShade, sparkle, stripes } from '../web/js/gfx.js';
 import { DIV21 } from '../web/js/data.js';
 import { f32 } from '../web/js/engine.js';
+// a copy of the guest's 100 MB of memory that writes only the non-zero pages: the untouched ones take no real memory (full copies, one per
+// case, pile up past 2 GB)
+const copyMem = () => { const n = 0x6400000, c = new Uint8Array(n), q = new BigUint64Array(R.buf, 0, n >> 3);
+  for (let p = 0; p < n; p += 4096) { let k = p >> 3; const e = k + 512; while (k < e && !q[k]) k++; if (k < e) c.set(R.m8.subarray(p, p + 4096), p); } return c; };
 const [asset = 're/rc/assets/rc2f4.bin.gz', frame = 40] = process.argv.slice(2);
 const pak = pakOpen(new Uint8Array(fs.readFileSync(new URL('../web/assets/SQUARE.PAK', import.meta.url))));
 const S = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(asset)))), pak); S.frame(+frame);
-const base = R.m8.slice(0, 0x6400000), regs0 = getRegs(), sp0 = R.S.sp, f0 = R.f.slice();
+const base = copyMem(), regs0 = getRegs(), sp0 = R.S.sp, f0 = R.f.slice();
 const u32 = a => R.rd32(a) >>> 0, back = u32(0x10d188), back2 = u32(0x10d18c), arena = u32(0x10ce54);
 const tex = k => arena + k * 0x10000, lut = u32(0x10ce80), fad = u32(0x10ce78);
 // a minimal engine for the port: rand() on the guest seed, the stripe state read from guest memory
@@ -37,7 +41,7 @@ const cases = [
 ];
 let fails = 0;
 for (const [name, addr, regs, stack, port, regions, prep] of cases) {
-  R.m8.set(base); if (prep) prep(R.m8); const m = R.m8.slice(0, 0x6400000);   // the port's copy of the same state
+  R.m8.set(base); if (prep) prep(R.m8); const m = copyMem();   // the port's copy of the same state
   setRegs({ ...regs0, eax: regs.eax | 0, ebx: regs.ebx | 0, ecx: regs.ecx | 0, edx: regs.edx | 0 }); R.S.sp = 8; R.f.fill(0);   // empty x87 stack, as at the real call sites
   let esp = regs0.esp - 0x400; for (const v of stack) { esp -= 4; R.wr32(esp, v); } esp -= 4; R.wr32(esp, 0x3ff50005);   // stack arguments in push order, then the return address
   setRegs({ ...getRegs(), esp });
@@ -79,13 +83,13 @@ process.exitCode = fails ? 1 : 0;
   const lists = M => { const L = []; for (let k = 0x7ff; k >= 0; k--) for (let f = M.bucket[k] - 1; f >= 0; f = M.next[f] - 1) L.push(k * 65536 + f); return L; };
   const report = (name, d, E) => { const seedOk = E.seed === (R.rd32(0x1087a0) >>> 0); console.log((d || !seedOk ? 'FAIL ' : 'ok   ') + name + ': ' + d + ' values differ' + (seedOk ? '' : ', rand seed differs')); fails += d > 0 || !seedOk; };
   // build
-  R.m8.set(base); { const m = R.m8.slice(0, 0x6400000), E = engineAt(m); const P = C3.buildCubeField(E); call(0x2d940, {}); const G = meshFrom(R.m8);
+  R.m8.set(base); { const m = copyMem(), E = engineAt(m); const P = C3.buildCubeField(E); call(0x2d940, {}); const G = meshFrom(R.m8);
     const d = same('cells', P.cell, G.cell) + same('vertices', P.V, G.V) + same('face corners', P.fv, G.fv) + same('normals', P.fn, G.fn) + same('colours', P.fc, G.fc)
       + same('camera', E.cam, engineAt(R.m8).cam) + same('planes', E.planes.flatMap(t => [...t]), plTab(R.m8).flatMap(t => [...t]));
     report('buildCubeField 0x2d940', d, E); }
   // animate + project + draw on the frame's own mesh, at two times
   for (const t of [f32(3.7), f32(41.25)]) {
-    R.m8.set(base); const m = R.m8.slice(0, 0x6400000), E = engineAt(m), P = meshFrom(m);
+    R.m8.set(base); const m = copyMem(), E = engineAt(m), P = meshFrom(m);
     const vb = R.rd32(0x1316f8), fb = R.rd32(0x131700);
     C3.animateCubeField(E, P, t); call(0x2d706, {}, [new Uint32Array(Float32Array.of(t).buffer)[0]]); let G = meshFrom(R.m8);
     report('animateCubeField 0x2d706 t=' + t, same('vertices', P.V, G.V) + same('order', P.ord, G.ord), E);
@@ -161,7 +165,7 @@ process.exitCode = fails ? 1 : 0;
     M.forEach((v, i) => dv().setFloat32(p + 0x28 + 4 * i, v, true)); pos.map(f32).forEach((v, i) => dv().setFloat32(p + 0x4c + 4 * i, v, true));
     const C = 0x6300000; [...cam, ...rows].forEach((v, i) => dv().setFloat32(C + 4 * i, v, true));
     callR(0x1e55b, { eax: p, edx: C }, [0]);
-    const m = R.m8.slice(0, 0x6400000), o = asPort(molFrom(p)), [lc, bc, w, sc, dx, dy] = args;
+    const m = copyMem(), o = asPort(molFrom(p)), [lc, bc, w, sc, dx, dy] = args;
     MO.drawMol(m, back, o, lc, bc, f32(w), f32(sc), dx, dy);
     callR(0x1ea8f, { eax: p, edx: lc, ebx: bc }, [dy, dx, fbits(f32(sc)), fbits(f32(w))]);
     let d = 0; for (let i = back - 0xa00; i < back + 64000 + 0xa00; i++) d += m[i] !== R.m8[i];
@@ -169,7 +173,7 @@ process.exitCode = fails ? 1 : 0;
     rep('drawMol 0x1ea8f (' + file + ' at ' + pos + ', colours ' + lc + '/' + bc + ', ' + lit + ' pixels changed)', d);
   }
   // motion: the scene's set-up values, two objects about to fall out (respawn), then the tick callback 0x1eb7f
-  { R.m8.set(base); const m = R.m8.slice(0, 0x6400000), E2 = engineFrom(m), S = MO.initMotion(E2);
+  { R.m8.set(base); const m = copyMem(), E2 = engineFrom(m), S = MO.initMotion(E2);
     S.pos[1] = f32(-19.99); S.speed[0] = f32(0.03); S.pos[3 * 7 + 1] = f32(-19.98); S.speed[7] = f32(0.031);
     const put = (a, A) => A.forEach((v, i) => dv().setFloat32(a + 4 * i, v, true));
     put(0x11ab4c, S.pos); put(0x11ac00, S.M); put(0x11ae1c, S.R); put(0x11b038, S.speed); dv().setUint32(0x1087a0, E2.seed, true);
@@ -185,7 +189,7 @@ process.exitCode = fails ? 1 : 0;
 for (const F of [60, 300]) {
   const PL = await import('../web/js/planet.js'), OR = await import('../web/js/orb.js'), GX = await import('../web/js/gfx.js');
   const S5 = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(new URL('../re/rc/assets/rc305.bin.gz', import.meta.url))))), pak); S5.frame(F);
-  const base5 = R.m8.slice(0, 0x6400000), regs5 = getRegs();
+  const base5 = copyMem(), regs5 = getRegs();
   const dv = () => new DataView(R.m8.buffer), u = a => dv().getUint32(a, true), fl = a => dv().getFloat32(a, true), i32 = a => dv().getInt32(a, true);
   const fbits = x => new Uint32Array(Float32Array.of(x).buffer)[0];
   const rep = (name, d) => { console.log((d ? 'FAIL ' : 'ok   ') + name + ' (rc305 frame ' + F + '): ' + d + ' values differ'); fails += d > 0; };
@@ -219,17 +223,17 @@ for (const F of [60, 300]) {
     rep('rayGrid 0x2ccc6 (s ' + s + ')', cmpA(G, Int32Array.from({ length: G.length }, (_, i) => i32(0x12a544 + 4 * i)), 'grid'));
   }
   // waveInit 0x3028f (rand), plasmaGrid 0x30320 + 0x2bcfc into buffer 0
-  { R.m8.set(base5); const E = engineFrom(R.m8.slice(0, 0x6400000)), W = PL.waveInit(E); callR(0x3028f, {});
+  { R.m8.set(base5); const E = engineFrom(copyMem()), W = PL.waveInit(E); callR(0x3028f, {});
     rep('waveInit 0x3028f', cmpA(W, Float32Array.from({ length: 128 }, (_, i) => fl(0x131b18 + 4 * i)), 'W') + (E.seed !== (R.rd32(0x1087a0) >>> 0))); }
   for (const t of [f32(2.25), f32(61.7)]) {
-    R.m8.set(base5); const m = R.m8.slice(0, 0x6400000), W = Float32Array.from({ length: 128 }, (_, i) => fl(0x131b18 + 4 * i)), G = new Int32Array(3 * 33 * 33);
+    R.m8.set(base5); const m = copyMem(), W = Float32Array.from({ length: 128 }, (_, i) => fl(0x131b18 + 4 * i)), G = new Int32Array(3 * 33 * 33);
     for (let i = 0; i < G.length; i++) G[i] = i32(0x12a544 + 4 * i);
     PL.plasmaGrid(G, W, t); GX.gridMap(m.subarray(T(1)), m, u(0x10ce74), G, 32, 32, 256); callR(0x30320, {}, [fbits(t)]);
     rep('plasmaGrid 0x30320 t=' + t, cmpA(G, Int32Array.from({ length: G.length }, (_, i) => i32(0x12a544 + 4 * i)), 'grid') + cmpB(m, [[u(0x10ce74), 0x10000]]));
   }
   // drawPlanet 0x2fc95 with and without lines
   for (const I of [0, 12]) {
-    R.m8.set(base5); R.m8[0x103861] = I; const m = R.m8.slice(0, 0x6400000), M = PL.planetMesh();
+    R.m8.set(base5); R.m8[0x103861] = I; const m = copyMem(), M = PL.planetMesh();
     PL.drawPlanet(m, back5, back5 + 0xfa00, M, camAt(), m.subarray(u(0x10ce74)), m.subarray(fad5), I, m.subarray(lut5));
     callR(0x2fc95, {}, [0]);
     const vb = u(0x131b04);
@@ -241,20 +245,20 @@ for (const F of [60, 300]) {
   for (const [name, addr, regs, fn, out] of [
     ['gstMix 0x2bfee', 0x2bfee, { eax: back5, edx: T(4) + 0x400 }, m => GX.gstMix(m, back5, m, T(4) + 0x400, m.subarray(gst5)), back5],
     ['fadMix 0x2c558', 0x2c558, { eax: back5, edx: T(2), ebx: fad5 }, m => GX.fadMix(m, back5, m, T(2), m.subarray(fad5)), back5]]) {
-    R.m8.set(base5); const m = R.m8.slice(0, 0x6400000); fn(m); callR(addr, regs); rep(name, cmpB(m, [[out, 64000]]));
+    R.m8.set(base5); const m = copyMem(); fn(m); callR(addr, regs); rep(name, cmpB(m, [[out, 64000]]));
   }
   // satBlur 0x26493 as the scene calls it: ebx = trunc(1 + e), ecx = trunc(e + 1.5), stack trunc(e), trunc(e), gain, 200, 1, on pulse.raw's table
   if (F === 300) for (const e of [f32(98.2), f32(7.6), f32(0.9)]) {
     R.m8.set(base5); const pr = pak.get('pulse.raw').slice(0, 64000); for (let i = 0; i < 64000; i++) pr[i] >>= 1;
     const S = new Int32Array(64000); GX.summedArea(S, pr, 0, 200); const SA = 0x6300000; new Uint8Array(S.buffer).forEach((v, i) => { R.m8[SA + i] = v; });
-    const n = Math.trunc(e), a = Math.trunc(1 + e), b = Math.trunc(e + 1.5), gain = Math.trunc(256 - e * 2), m = R.m8.slice(0, 0x6400000);
+    const n = Math.trunc(e), a = Math.trunc(1 + e), b = Math.trunc(e + 1.5), gain = Math.trunc(256 - e * 2), m = copyMem();
     GX.satBlur(m, back5 + 0xfa00, S, a, b, n, n, gain, 200, 1);
     callR(0x26493, { eax: back5 + 0xfa00, edx: SA, ebx: a, ecx: b }, [1, 200, gain, n, n]);
     rep('satBlur 0x26493 (pulse, e ' + e + ')', cmpB(m, [[back5 + 0xfa00, 64000]]));
   }
   // drawOrb 0x28a91 at clocks across the growing and the full phases
   for (const t of [0.05, 0.3, 0.62, 0.9, 1.4, 2.95, 4.2].map(f32)) for (const I of [12, 8]) {
-    R.m8.set(base5); R.m8[0x103861] = I; const m = R.m8.slice(0, 0x6400000), O = OR.loadOrb({ file: n => pak.get(n) }, 'pulse.orb');
+    R.m8.set(base5); R.m8[0x103861] = I; const m = copyMem(), O = OR.loadOrb({ file: n => pak.get(n) }, 'pulse.orb');
     m.fill(0, back5, back5 + 64000); R.m8.fill(0, back5, back5 + 64000);
     OR.drawOrb(m, back5, O, t, m.subarray(lut5), I); callR(0x28a91, {}, [fbits(t)]);
     let lit = 0; for (let i = back5; i < back5 + 64000; i++) lit += R.m8[i] !== 0;
@@ -267,7 +271,7 @@ process.exitCode = fails ? 1 : 0;
 for (const F of [200, 600]) {
   const PL = await import('../web/js/planet.js'), GX = await import('../web/js/gfx.js');
   const S6 = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(new URL('../re/rc/assets/rc366.bin.gz', import.meta.url))))), pak); S6.frame(F);
-  const base6 = R.m8.slice(0, 0x6400000), regs6 = getRegs();
+  const base6 = copyMem(), regs6 = getRegs();
   const dv = () => new DataView(R.m8.buffer), u = a => dv().getUint32(a, true), i32 = a => dv().getInt32(a, true);
   const fbits = x => new Uint32Array(Float32Array.of(x).buffer)[0];
   const rep = (name, d) => { console.log((d ? 'FAIL ' : 'ok   ') + name + ' (rc366 frame ' + F + '): ' + d + ' values differ'); fails += d > 0; };
@@ -278,17 +282,17 @@ for (const F of [200, 600]) {
   // gridMapShade 0x31888 on the frame's grid (and on a grid with a random shade coordinate), buffer 3 into back
   for (const rnd of [0, 1]) {
     R.m8.set(base6); if (rnd) { let s = 12345; for (let i = 0; i < 41 * 26; i++) { s = (Math.imul(s, 1103515245) + 12345) | 0; dv().setInt32(0x12a544 + 12 * i + 8, (s >> 8) & 0xfffff, true); } }
-    const m = R.m8.slice(0, 0x6400000), G = Int32Array.from({ length: 3 * 41 * 26 }, (_, i) => i32(0x12a544 + 4 * i));
+    const m = copyMem(), G = Int32Array.from({ length: 3 * 41 * 26 }, (_, i) => i32(0x12a544 + 4 * i));
     GX.gridMapShade(m.subarray(T(3)), m, back6, G, m.subarray(fad6)); callR(0x31888, { eax: T(3), edx: back6 });
     rep('gridMapShade 0x31888' + (rnd ? ' (random w)' : ''), cmpB(m, [[back6, 64000]]));
   }
-  { R.m8.set(base6); const m = R.m8.slice(0, 0x6400000); GX.fadSubMix(m, back6, m, T(2), m.subarray(fad6)); callR(0x2c50b, { eax: back6, edx: T(2), ebx: fad6 });
+  { R.m8.set(base6); const m = copyMem(); GX.fadSubMix(m, back6, m, T(2), m.subarray(fad6)); callR(0x2c50b, { eax: back6, edx: T(2), ebx: fad6 });
     rep('fadSubMix 0x2c50b', cmpB(m, [[back6, 64000]])); }
   // drawPlanetWire 0x30030 with a test camera and two squash factors
   for (const [s, I, pos] of [[1, 12, [0.5, -1, -12]], [0.35, 30, [3, 2, -6]]]) {
     R.m8.set(base6); R.m8[0x103861] = I; const CA = 0x6300000, cam = Float32Array.of(...pos, 0.96, 0, -0.28, 0, 1, 0, 0.28, 0, 0.96);
     cam.forEach((v, i) => dv().setFloat32(CA + 4 * i, v, true));
-    const m = R.m8.slice(0, 0x6400000), M = PL.planetMesh();
+    const m = copyMem(), M = PL.planetMesh();
     PL.drawPlanetWire(m, back6, M, cam, f32(s), I, m.subarray(lut6)); callR(0x30030, { eax: CA }, [fbits(f32(s))]);
     let lit = 0; for (let i = back6; i < back6 + 64000; i++) lit += m[i] !== base6[i];
     rep('drawPlanetWire 0x30030 (s ' + s + ', ' + lit + ' pixels changed)', cmpB(m, [[back6, 64000]]));
@@ -300,7 +304,7 @@ process.exitCode = fails ? 1 : 0;
 {
   const OB = await import('../web/js/object3d.js');
   const S6 = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(new URL('../re/rc/assets/rc366.bin.gz', import.meta.url))))), pak); S6.frame(5);
-  const base6 = R.m8.slice(0, 0x6400000), regs6 = getRegs();
+  const base6 = copyMem(), regs6 = getRegs();
   const dv = () => new DataView(R.m8.buffer), u = a => dv().getUint32(a, true), i32 = a => dv().getInt32(a, true), fl = a => dv().getFloat32(a, true);
   for (const [name, ptr] of [['3bulbe.dat', 0x102308], ['3spike.dat', 0x102318], ['1bulbe.dat', 0x102328], ['1spike.dat', 0x102338]]) {
     R.m8.set(base6); R.S.sp = 8; R.f.fill(0); let esp = regs6.esp - 0x800; esp -= 4; R.wr32(esp, 0x3ff50005);
@@ -364,7 +368,7 @@ process.exitCode = fails ? 1 : 0;
 {
   const F = 20, G = await import('../web/js/gfx.js'), RL = await import('../web/js/rle.js');
   const S3 = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(new URL('../re/rc/assets/rc243.bin.gz', import.meta.url))))), pak); S3.frame(F);
-  const base3 = R.m8.slice(0, 0x6400000), regs3 = getRegs(), u = a => R.rd32(a) >>> 0, bk = u(0x10d188), ar = u(0x10ce54);
+  const base3 = copyMem(), regs3 = getRegs(), u = a => R.rd32(a) >>> 0, bk = u(0x10d188), ar = u(0x10ce54);
   let fails = 0;
   const rep = (name, d) => { console.log((d ? 'FAIL ' : 'ok   ') + name + ' (rc243 frame ' + F + '): ' + d + ' values differ'); fails += d > 0; };
   const call = (addr, regs, stack = []) => { let esp = regs3.esp - 0x800; for (const v of stack) { esp -= 4; R.wr32(esp, v); } esp -= 4; R.wr32(esp, 0x3ff50005);
@@ -374,14 +378,14 @@ process.exitCode = fails ? 1 : 0;
   const img = new Uint8Array(64000); { let s = 12345; for (let i = 0; i < 64000; i++) { s = (Math.imul(s, 1103515245) + 12345) >>> 0; const r = s >>> 24;
     img[i] = (i % 5000) < 700 ? 0xff : (i % 3000) < 40 ? 0xfd + (i >> 12) % 3 : r < 8 ? 0xfe : r % 0xfd; } }
   const SRC = ar, ENC = ar + 0x20000, DST = ar + 0x50000;
-  R.m8.set(base3); R.m8.set(img, SRC); let m = R.m8.slice(0, 0x6400000);
+  R.m8.set(base3); R.m8.set(img, SRC); let m = copyMem();
   call(0x2eb61, { eax: ENC, edx: SRC }); const end = RL.rleEncode(m, ENC, m, SRC);
   rep('rleEncode 0x2eb61 (' + (end - ENC) + ' bytes)', diff(m, ENC, 0x20000));
-  const enc = R.m8.slice(ENC, end); R.m8.set(base3); R.m8.set(enc, ENC); m = R.m8.slice(0, 0x6400000);
+  const enc = R.m8.slice(ENC, end); R.m8.set(base3); R.m8.set(enc, ENC); m = copyMem();
   call(0x2ebdd, { eax: DST, edx: ENC }); RL.rleDecode(m, DST, m, ENC);
   let lost = 0; for (let i = 0; i < 64000; i++) lost += img[i] < 0xfd && m[DST + i] !== img[i];
   rep('rleDecode 0x2ebdd (' + lost + ' literal bytes not restored)', diff(m, DST, 64000) + lost);
-  R.m8.set(base3); m = R.m8.slice(0, 0x6400000);
+  R.m8.set(base3); m = copyMem();
   call(0x2c439, { eax: bk, edx: ar + 0x10000, ebx: ar + 0x60000 }); G.srcTableMix(m, bk, m, ar + 0x10000, m.subarray((ar + 0x60000) & 0xffff0000));   // the table is the 64 KiB page of ebx (bl/bh are the index)
   rep('srcTableMix 0x2c439', diff(m, bk, 64000));
   let d = 0, n = 0;
@@ -394,7 +398,7 @@ process.exitCode = fails ? 1 : 0;
   rep('shadeIndex 0x21557 (' + n + ' pairs)', d);
   d = 0; n = 0;
   for (const [x, y] of [[0, 0], [319, 199], [320, 5], [-1, 5], [5, 200], [160, 100]]) {
-    R.m8.set(base3); m = R.m8.slice(0, 0x6400000); call(0x24331, { eax: x, edx: y }); G.markPixel(m, bk, x, y); d += diff(m, bk, 64000);
+    R.m8.set(base3); m = copyMem(); call(0x24331, { eax: x, edx: y }); G.markPixel(m, bk, x, y); d += diff(m, bk, 64000);
     const q = call(0x24362, { eax: x, edx: y }) & 0xff; d += q !== +G.isMarked(m, bk, x, y); n++; }
   rep('markPixel/isMarked 0x24331/0x24362 (' + n + ' points)', d);
   process.exitCode = process.exitCode || (fails ? 1 : 0);
@@ -426,7 +430,7 @@ process.exitCode = fails ? 1 : 0;
   const o = MO.loadMol(pak.get('dna.mol')); let OA = 0;
   for (let a = 0x4000000; a < 0x6400000 && !OA; a += 4) if (dv.getInt32(a, true) === o.n && dv.getInt32(a + 4, true) === o.nb && u(a + 0x24) > 0x4000000) OA = a;
   o.ai.set(new Int32Array(R.m8.slice(u(OA + 0x24), u(OA + 0x24) + 44 * o.n).buffer));
-  const m = R.m8.slice(0, 0x6400000);
+  const m = copyMem();
   let esp = regs9.esp - 0x800; esp -= 4; R.wr32(esp, 0x3ff50005); R.S.sp = 8; R.f.fill(0); setRegs({ ...regs9, eax: OA, esp }); FN[0x1e963]();
   MO.wireMol(m, bk, o, m.subarray(u(0x10ce80)), SAT127);
   let d = 0; for (let i = bk; i < bk + 64000; i++) d += m[i] !== R.m8[i];

@@ -6,6 +6,7 @@ import { spawn } from 'child_process'; import fs from 'fs'; import os from 'os';
 import { Demo, FILES } from '../web/js/demo.js';
 const WEB = new URL('../web/', import.meta.url).pathname;
 let server = null, url = process.argv[2];
+const Q = process.env.FPS ? '?fps=' + process.env.FPS : '', FPS = process.env.FPS === '60' ? 60 : 30;   // env FPS=60: the player's smooth mode; any other value must give the default
 if (!url) {
   const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.wasm': 'application/wasm' };
   server = http.createServer((q, r) => { let f = path.join(WEB, decodeURIComponent(q.url.split('?')[0])); if (f.endsWith('/')) f += 'index.html';
@@ -46,9 +47,10 @@ const rc = walk(WEB).filter(f => !f.includes('/tools/') && (/\.m?js$/.test(f) ? 
   : /\.html$/.test(f) && /(src|href)="[^"]*(gen\.mjs|x86rt|recompile\/)/.test(fs.readFileSync(f, 'utf8'))) || /gen\.mjs$|x86rt/.test(f));
 check(rc.length === 0 && !fs.existsSync(WEB + 'recompile'), `web/ ships no recompile (files mentioning gen.mjs/x86rt/recompile/: ${rc.length ? rc.join(' ') : 'none'})`);
 // 3. the player
-await nav(url);
+await nav(url + Q);
 for (let i = 0; i < 120; i++) { await sleep(500); if (await ev('window.demoReady')) break; }
 check(await ev('window.demoReady') === true, 'player ready');
+check(await ev('window.fps') === FPS, `the player runs at ${await ev('window.fps')} pictures a second (${Q || 'plain address'})`);
 const r = JSON.parse(await ev("JSON.stringify(document.getElementById('c').getBoundingClientRect())"));
 check(Math.abs(r.width / r.height - 4 / 3) < 0.01, `canvas ${r.width.toFixed(0)}x${r.height.toFixed(0)} aspect ${(r.width / r.height).toFixed(3)} (4:3)`);
 await ev("document.getElementById('pp').click()");
@@ -64,7 +66,7 @@ const targets = [3, 15.5, 10, 0.5, 120, 250, 140];   // the opening scene (320x4
 const wantK = []; for (const t of targets) wantK.push(await ev(`window.wantFrame(${t})`));
 const files = {}; for (const n of FILES) files[n] = new Uint8Array(fs.readFileSync(WEB + 'assets/' + n));
 const ref = new Map(), maxK = Math.max(...wantK);
-for (const { k, frame, rows, dac } of new Demo(JSON.parse(fs.readFileSync(WEB + 'assets/xm_times.json')), files).frames()) {
+for (const { k, frame, rows, dac } of new Demo(JSON.parse(fs.readFileSync(WEB + 'assets/xm_times.json')), files, FPS).frames()) {
   if (wantK.includes(k)) ref.set(k, { fr: frame.slice(0, 320 * rows), rows, pal: dac.slice() });
   if (k >= maxK) break;
 }

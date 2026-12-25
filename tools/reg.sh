@@ -19,8 +19,8 @@ wait
 run plasma rc29 700 &
 run molecules rc1fa 400 gold &
 run planet rc305 1000 gold &
-node tools/unit_oracle.mjs | grep -c "^ok"; node tools/unit_oracle.mjs | grep -v "^ok"
 wait
+U=$(node tools/unit_oracle.mjs) || echo "unit_oracle: failed (exit $?)"; echo "$U" | grep -c "^ok"; echo "$U" | grep -v "^ok"   # alone, for memory
 run bulbs rc366 1000 gold
 run canyon rc243 3000
 run zebou rc31f 3000

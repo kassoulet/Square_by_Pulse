@@ -60,7 +60,7 @@
 <li>The key-press abort path of <code>main</code> (a key jumps to the last scene) is not ported.</li>
 <li>The music is the original module played by libopenmpt, not the demo's MIDAS player; nobody has listened to the browser's audio for this test.</li>
 <li>The browser test ran in Firefox only (no Chrome on the machine), and per-scene speed in a browser was not measured.</li>
-<li>The clock is the harness's (two timer ticks per flip); a real PC flips at its own speed.</li>
+<li>The clock is the harness's (two timer ticks per flip, 30 pictures a second); a real PC flips at its own speed. An optional <a href="index.html?fps=60">smooth mode</a> draws one picture per timer tick. Nearly all motion follows the clock and keeps its speed; the glows and trails work per picture and last half as long, and the canyon flight, which the original also advances per picture, is held at its 30-picture speed (a choice of this port).</li>
 </ul>
 </main>
 <footer class="site">Original demo by Pulse (1998). Port and reverse engineering: <a href="https://github.com/kassoulet/Square_by_Pulse">source on GitHub</a>.</footer>
