@@ -71,6 +71,31 @@ cd re && python3 unpack_clean.py ~/tmp/claude/mem.bin && SQ_MEM=~/tmp/claude/mem
 ## Site and tests
 `web/`: `index.html` (player + scene gallery, thumbnails `web/assets/g*.webp` rendered by the port with `node tools/thumbs.mjs DIR K...` then resized to 480x360 webp), `about.html` (the original: credits from the NFO without e-mail addresses, files, scenes), `porting.html` (how it was ported, numbers, what is not checked), `writeups/` (from `WRITEUP-asm.md` and `WRITEUP-effects.md` with `../tools/mkwriteups.sh pls_sqrf web`), `site.css` (from the 303 port). Tests: `node tools/seektest.mjs` (chained run vs the boot-to-end reference + per-scene goldens + 15 seeks; exit 0), `bash tools/reg.sh` (every scene from its entry state, 14 runs, + `tools/unit_oracle.mjs`, 127 cases), `node tools/fftest.mjs` (browser). The goldens and the full-run reference live in `~/tmp/claude/pls_sqrf-agent` (not in git): `tools/oracle_gold.mjs` remakes the per-scene ones from `re/rc/assets`, `re/rc_gold.py` from boot (command above) the full run.
 
+## Motion and frame rate (audit of the original's code, 2026-12-25)
+**What limits the original.** Nothing but the PC's speed. The three flips (0x1d0cf, 0x1d1b5, 0x1d231) copy the picture and set the start address without waiting for the retrace; port 0x3da is only touched by the mode-set code and MIDAS; the tick counter 0x10ce4c is read in two places (0x1c6ef, 0x1cab7: "ticks since the last poll"), never waited on. A scene that is quick to draw is drawn as often as the CPU allows. The clock itself has steps of 1/60 s (`MIDASsetTimerCallbacks(60000 mHz)`), so nothing that follows it can move more than 60 times a second.
+**What the player shows.** 30 pictures a second: two ticks per flip, a value **chosen** in the emulator harness (`TPF=2`), not measured on a PC and not found in the code.
+
+Nearly everything advances by elapsed ticks (`dt`, returned by the poll 0x1cab2) or by the song position, and has the same speed at any frame rate. What goes per **drawn picture**:
+
+| from (s) | scene | per drawn picture | now (30/s) | a PC at 60/s | at 70/s |
+|---|---|---|---|---|---|
+| 0 | plasma | the flares' glow keeps 125/128 and spreads one pixel; then the logo's glow keeps 7/8; the dither is redrawn | glow halves in 0.97 s; logo 0.17 s | 0.49 s; 0.09 s | 0.42 s; 0.07 s |
+| 21.07 | bulbs | nothing | | | |
+| 52.43 | planet | the sun's glow keeps 5/8; line noise redrawn | halves in 0.05 s | 0.025 s | 0.02 s |
+| 73.43 | molecules | nothing | | | |
+| 78.67 | wire | from row 0x44f: a brighter flicker with 7 chances in 256; jitter and line noise redrawn | 0.8 flickers/s | 1.6/s | 1.9/s |
+| 100.57 | zebou | line noise redrawn; the animation moves once per song row (at most once per picture) | same speed | same | same |
+| 108.73 | greets | the feedback picture (previous frame, squeezed and warped, at half strength); 3 black frames at the end | half per 0.033 s; 0.1 s black | 0.017 s; 0.05 s | 0.014 s; 0.04 s |
+| 132.80 | **canyon** | **the flight: path position += position/1000 per picture (0x25736-0x2573f)**, on top of 0.00611 per tick | position 25.8 of 29 at the scene's end, by the music | path finished after 29.2 s, the scene ends 8.8 s early | after 26.8 s, 11.1 s early |
+| 170.73 | tunnel | a random palette flicker redrawn | same speed | same | same |
+| 180.77 | embers | the trail keeps 7/8 | halves in 0.17 s | 0.09 s | 0.07 s |
+| 191.73, 211.80 | brain | the glow keeps 1/4; random palette flicker while inverted; 2 black frames at the end | trail of 1-2 pictures | same count, half the time | same |
+| 199.80 | cubes | sparkle and line noise redrawn; 2 black frames at the end | same speed | same | same |
+| 207.8 | dune | 2 black frames at the end | | | |
+| 216.23 | people | at most one film picture decoded per drawn picture; the film runs at up to 28.8 pictures/s, so a PC below about 29/s slows it | full speed | full speed | full speed |
+
+The halving times are computed from the factors in the code; the flight figures come from iterating the original's formula over the scene's 2275 ticks, and running the port's scene gives the same (1138 pictures to 25.81 at 30/s; 1752 pictures, 29.2 s, to the path's end at 60/s); no PC was measured. **The canyon flight is the only object motion that depends on the frame rate.** The code gives a bound for it: up to about 35 pictures a second the music ends the scene, as its rows 0x780-0x91f (molecules, overlays) suppose; from 36 on the path ends first and the tunnel starts early. The film of the last scene wants at least 29. So 30 lies in the narrow range (29-35) where every scene runs as its script says; that supports the present speed and no speed was changed.
+
 ## Not exact / not checked
 - Frame 7891, the last one: drawn after the song position loops (modelled from `main`); the harness keeps the last row, so it has no reference.
 - The key-press abort path of `main` (a key jumps to the last scene with the music at position 0x30) is not ported.
