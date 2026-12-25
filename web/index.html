@@ -85,7 +85,9 @@ w.onmessage=e=>{const m=e.data;if(m.ready){ready=true;$('pp').textContent='Play'
   for(let i=0;i<320*R;i++){const q=f[i]*3,o=i*4;im[o]=p[q]*255/63;im[o+1]=p[q+1]*255/63;im[o+2]=p[q+2]*255/63;im[o+3]=255;}c.putImageData(img,0,0);shown=m.k;ms=m.ms;busy=null;}
  else if(m.busy!==undefined)busy=m;else if(m.done){lastFrame=m.last;dur=Math.min(xm.length,(lastFrame+1)/FPS);$('seek').max=Math.floor(dur);}};
 w.onerror=e=>console.error('port worker',e);
-const draw=t=>{const k=Math.max(0,Math.min(lastFrame,Math.floor(t*FPS)));if(k!==asked){asked=k;w.postMessage({k});}};
+// the scout: a second worker that runs the demo ahead once and passes on the engine state at every scene start, so later jumps are short
+let scout=null;const startScout=()=>{if(scout||!ready)return;scout=new Worker('js/worker.js?scout'+(FPS===60?'&fps=60':''),{type:'module'});scout.onmessage=e=>w.postMessage(e.data);};
+const draw=t=>{const k=Math.max(0,Math.min(lastFrame,Math.floor(t*FPS)));if(k!==asked){asked=k;w.postMessage({k});startScout();}};
 $('pp').textContent='Loading...';fetch('assets/music/SQUADEMO.XM').then(r=>r.arrayBuffer()).then(b=>{music=b;});
 (function loop(){const t=cur();if(started||asked>=0)draw(t);requestAnimationFrame(loop);})();
 setInterval(()=>{$('seek').value=cur();$('tm').textContent=fmt(cur())+' / '+fmt(dur);$('rc').textContent=shown<0?'':'real-time port: frame '+shown+(ms?', '+ms.toFixed(1)+' ms/frame in the worker':'')+(busy?' - seeking: computing frame '+busy.busy+' of '+busy.goal:shown!==asked?' (computing)':'');},250);
