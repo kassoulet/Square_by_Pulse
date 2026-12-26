@@ -80,8 +80,8 @@ export class Planet {
     const u = f32(this.t * 3);
     rotMatrix(f32(Math.cos(u / f32(7) + f32(532)) * 3 + 11), f32(9 - Math.sin(u / 5.3) * 3), this.rot);
     rayGrid(this.grid, this.rot, f32(20 - Math.sin(u * 1.235 + 453) * 15), f32(this.t * f32(3700)), f32(1.5));
-    gridMap(E.tex(2), back, FB, this.grid, 25, 40);
-    rowShade(back, FB, this.shade, 0, E.rand(), E.tex(7), E.K.tables.rnd4);
+    const noiseRow = E.rand();
+    if (!E.quiet) { gridMap(E.tex(2), back, FB, this.grid, 25, 40); rowShade(back, FB, this.shade, 0, noiseRow, E.tex(7), E.K.tables.rnd4); }
     // the planet's centre and the origin (the sun) in camera space
     const toCam = (x, y, z) => { const dx = f32(x - cam[0]), dy = f32(y - cam[1]), dz = f32(z - cam[2]);
       return [f32(dy * cam[4] + dx * cam[3] + dz * cam[5]), f32(dy * cam[7] + dx * cam[6] + dz * cam[8]), f32(dy * cam[10] + dx * cam[9] + dz * cam[11])]; };
@@ -91,10 +91,12 @@ export class Planet {
     if (asInt(pcz) > 0x3ecccccd) {   // the glow on the planet
       const q = 230 / pcz; S.inv = f32(q);
       S.x = fist(q * pcx + 160); S.y = fist(S.inv * pcy + 100);
-      const r = fist(S.inv * f32(15) * 1.7); let k = fist(S.inv * f32(3)); if (k > 255) k = 255;
-      back.fill(0, FB + 0xfe00, FB + 0xfe00 + 0xfa00);
-      scaledSprite(back, FB + 0xfe00, S.x - r, S.y - r, S.x + r, S.y + r, this.glow, 0, 0x80, 0x80, k, SAT127);
-      gstMix(back, FB, back, FB + 0xfe00, E.tex(6));
+      if (!E.quiet) {
+        const r = fist(S.inv * f32(15) * 1.7); let k = fist(S.inv * f32(3)); if (k > 255) k = 255;
+        back.fill(0, FB + 0xfe00, FB + 0xfe00 + 0xfa00);
+        scaledSprite(back, FB + 0xfe00, S.x - r, S.y - r, S.x + r, S.y + r, this.glow, 0, 0x80, 0x80, k, SAT127);
+        gstMix(back, FB, back, FB + 0xfe00, E.tex(6));
+      }
     }
     // the sun: the squared distance of the origin from the eye-to-centre line, minus the planet's radius squared, capped at 1
     if (!(pcz > ocz)) this.sun = f32(1);
@@ -112,40 +114,44 @@ export class Planet {
     box5(mem, this.glowNext, mem, this.glowCur);
     [this.glowCur, this.glowNext] = [this.glowNext, this.glowCur];
     // the plasma texture of the planet (buffer 1 through the warped grid into buffer 0)
-    plasmaGrid(this.grid, this.W, f32(this.t * f32(15)));
-    gridMap(E.tex(1), E.tex(0), 0, this.grid, 32, 32, 256);
+    if (!E.quiet) { plasmaGrid(this.grid, this.W, f32(this.t * f32(15))); gridMap(E.tex(1), E.tex(0), 0, this.grid, 32, 32, 256); }
     let I = fist(this.light * f32(20) * f32(0.00390625)) & 255;   // [0x103861]: the line intensity
-    if (I) back.fill(0, P2, P2 + 0xfa00);
-    drawPlanet(back, FB, P2, this.M, cam, E.tex(0), E.tex(7), I, E.lut);
+    if (!E.quiet && I) back.fill(0, P2, P2 + 0xfa00);
+    if (!E.quiet) drawPlanet(back, FB, P2, this.M, cam, E.tex(0), E.tex(7), I, E.lut);
     stripes(E, this.shade, 0, 0x1e, 6, -4);
-    gstMix(back, FB, mem, this.glowCur, E.tex(6));
+    if (!E.quiet) gstMix(back, FB, mem, this.glowCur, E.tex(6));
     // the pulse word and its line drawing
     if (this.u > 0.2 && this.orbOn) {
       let e = f32(exp(-this.u * this.u * 0.1) * 100 + -1); if (0 > e) e = 0;
       if (e > 0.5) {
-        const n = trunc(e), gain = fist(256 - e * f32(2)), a = fist(1 + e);
-        satBlur(back, P2, this.sat, a, fist(e + 1.5), n, n, gain, 200, 1);   // box (x - left, x + right] x (y - up, y + down]
-        // n rows at the top; the bottom block (also n rows) starts trunc(1 + e) rows from the bottom, so the last row is left as blurred
-        back.fill(0x40, P2, P2 + n * 320); back.fill(0x40, P2 + 0xfa00 - a * 320, P2 + 0xfa00 - a * 320 + n * 320);
-        for (let y = n; y < 200 - e; y++) { back.fill(0x40, P2 + y * 320, P2 + y * 320 + n); back.fill(0x40, P2 + y * 320 + 0x13f - n, P2 + y * 320 + 0x13f); }
+        if (!E.quiet) {
+          const n = trunc(e), gain = fist(256 - e * f32(2)), a = fist(1 + e);
+          satBlur(back, P2, this.sat, a, fist(e + 1.5), n, n, gain, 200, 1);   // box (x - left, x + right] x (y - up, y + down]
+          // n rows at the top; the bottom block (also n rows) starts trunc(1 + e) rows from the bottom, so the last row is left as blurred
+          back.fill(0x40, P2, P2 + n * 320); back.fill(0x40, P2 + 0xfa00 - a * 320, P2 + 0xfa00 - a * 320 + n * 320);
+          for (let y = n; y < 200 - e; y++) { back.fill(0x40, P2 + y * 320, P2 + y * 320 + n); back.fill(0x40, P2 + y * 320 + 0x13f - n, P2 + y * 320 + 0x13f); }
+        }
       } else {
-        back.set(this.pulse, P2);
+        back.set(this.pulse, P2);   // also in undrawn frames: its first three rows stay in this plane until wire's blur reads them
         if (E.pos >> 6 !== this.lastPat) { E.fadeFromInverse(90); this.orbOn = false; }
       }
       this.lastPat = E.pos >> 6;
       if (this.orbOn) {
-        const o = f32((this.u + -1.2) * 0.7);
-        drawOrb(back, P2, this.orb, o, E.lut, 0xc);
-        drawOrb(back, P2, this.orb, f32(o + -0.1), E.lut, 0xa);
-        drawOrb(back, P2, this.orb, f32(o + -0.2), E.lut, 0x8); I = 8;
-        fadMix(back, FB, back, P2, E.tex(7));
+        I = 8;
+        if (!E.quiet) {
+          const o = f32((this.u + -1.2) * 0.7);
+          drawOrb(back, P2, this.orb, o, E.lut, 0xc);
+          drawOrb(back, P2, this.orb, f32(o + -0.1), E.lut, 0xa);
+          drawOrb(back, P2, this.orb, f32(o + -0.2), E.lut, 0x8);
+          fadMix(back, FB, back, P2, E.tex(7));
+        }
       }
     }
     const dt = E.poll();
     this.t = f32(dt * 0.006316249999999999 + this.t);
     this.u = f32(dt * 0.02546875 + this.u);
     if (I > 0 && E.pos < 0x230) {   // the wireframe over the picture, fading
-      tableBlend(back, FB, back, P2, E.tex(7), 0x1f, 48);
+      if (!E.quiet) tableBlend(back, FB, back, P2, E.tex(7), 0x1f, 48);
       this.light = f32(this.light - dt * 2.8); if (0 > this.light) this.light = 0;
     }
     E.present(back, FB, 200);

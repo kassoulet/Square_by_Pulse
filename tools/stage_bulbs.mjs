@@ -11,7 +11,7 @@ const pak = pakOpen(new Uint8Array(fs.readFileSync(P+'web/assets/SQUARE.PAK')));
 const S = new RcScene(unpackInit(new Uint8Array(zlib.gunzipSync(fs.readFileSync(P+'re/rc/assets/rc366.bin.gz')))), pak); S.frame(n);
 const G = process.argv[3];
 const xm = JSON.parse(fs.readFileSync(P+'web/assets/xm_times.json'));
-const E = new Engine(xm, pak, {}); loadEntry(E, G + '/entry');
+const E = new Engine(xm, pak, {}, 2); loadEntry(E, G + '/entry');
 { const T = JSON.parse(fs.readFileSync(G + '/postrace.json')), Pr = Object.getPrototypeOf(E), sp0 = Pr.songPos;
   Pr.songPos = function (t) { let p = null; for (const [tk, ps] of T) { if (tk > t) break; p = ps; } return p ?? sp0.call(this, t); }; }
 const Sc = new Bulbs(E); for (let k = 0; k <= n; k++) Sc.step(E);

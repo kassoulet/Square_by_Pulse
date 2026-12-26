@@ -2,8 +2,9 @@
 // the palette crossfade the 60 Hz timer interrupt runs, the frame flip, rand(), the start-up tables and the shared buffers.
 // Every scene module (js/scenes/*.js) works on one Engine object.
 //
-// Time model (the one the reference runs use): every flip is followed by two 60 Hz timer ticks, i.e. 30 frames per second (tpf = 2; the
-// player's ?fps=60 option uses tpf = 1). The original has no such limit: it flips as soon as a frame is drawn.
+// Time model: every flip is followed by one 60 Hz timer tick, i.e. 60 frames per second, the finest step of the original's clock (tpf = 1).
+// The original has no such limit: it flips as soon as a frame is drawn. The emulator's reference runs have two ticks per flip (tpf = 2, 30
+// frames per second); the node tools can still run the port that way to compare with them.
 // The song position is order*64+row of the XM at time tick/60 (assets/xm_times.json).
 //
 // Floating point: the original sets the x87 to 53-bit precision, round to nearest (control word 0x127f), so its arithmetic is plain
@@ -67,9 +68,9 @@ export const CALLBACKS = {
 
 export class Engine {
   // xm: assets/xm_times.json; pak: js/pak.js pakOpen(SQUARE.PAK); files: other original files by lower-case name (people.lzw, zebou.lzw)
-  constructor(xm, pak, files = {}, tpf = 2) {
+  constructor(xm, pak, files = {}, tpf = 1) {
     this.holdFlight = true;            // scenes/canyon.js, tpf = 1 only: keep the flight at its 30-picture speed (tools/ratecheck.mjs turns it off)
-    this.tpf = tpf;                    // 60 Hz timer ticks per flip: 2 = the player's 30 pictures a second, 1 = the smooth mode's 60
+    this.tpf = tpf;                    // 60 Hz timer ticks per flip: 1 in the player (60 pictures a second); 2 = the emulator reference runs (node tools only)
     this.K = { xm, times: xm.rows.map(r => r[2]), pak, files, tables: startupTables() };   // constant: not part of a checkpoint
     this.tick = 0; this.lastTick = 0; this.pos = 0;
     this.seed = this.K.tables.seed;
@@ -95,6 +96,9 @@ export class Engine {
     // after back, an 8-byte heap header between them): a fill that runs past back's last row lands in back2, as in the original
     this.frameMem = new Uint8Array(BACK2 + 0x10e00);
     this.screen = new Uint8Array(W * 480); this.rows = 200; this.palShown = new Uint8Array(768);
+    // true: the frame being computed will not be shown (demo.js drawFrom). Scenes then skip the drawing nothing later depends on, but keep
+    // every state change, every rand() draw and every plane that feeds the next frame
+    this.quiet = false;
     this.scene = null;
   }
   get back() { return this.frameMem; }                      // back, and (past its 0x4c400 bytes) the heap header and back2
@@ -155,7 +159,7 @@ export class Engine {
 
   // the flip (0x1d0cf / 0x1d1b5 / 0x1d231): the picture and the DAC as shown, then the timer ticks (tpf) until the next frame
   present(buf, off, rows) {
-    this.rows = rows; this.screen.set(buf.subarray(off, off + W * rows)); this.palShown.set(this.dac);
+    this.rows = rows; if (!this.quiet) this.screen.set(buf.subarray(off, off + W * rows)); this.palShown.set(this.dac);
     for (let k = 0; k < this.tpf; k++) { this.runCallbacks(1); this.tick++; }
     this.frames = (this.frames || 0) + 1;
   }

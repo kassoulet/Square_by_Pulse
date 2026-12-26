@@ -27,6 +27,9 @@ const enc = src => { const b = new Uint8Array(0x20000), n = rleEncode(b, 0, src,
 
 export class Canyon {
   static entry = 0x243a9;
+  // the frame is not cleared: where the cave has a gap, the pixels of earlier frames stay
+  static warm = 64;
+  cold(E) { E.back.fill(0, FB, FB + 0x12c00); }
   constructor(E) {
     Object.assign(E.fade, { cur: 1, step: fromBits(0x358637bd), target: 0, force: 1 });
     E.poll();
@@ -131,26 +134,8 @@ export class Canyon {
     const cam = this.cam || (this.cam = new Float32Array(12));
     pathCamera(this.path, this.t, cam);
     if (this.t >= this.fbpT) { this.fbpT = f32(this.fbpT + 0.25); this.advanceFaces(E); }
-    // the vertices in use: to the camera, and to the screen when z > 2
-    const { pos, nrm, uv, faces, nv, nf } = this.M, C = this.cam3, SX = this.sx, SY = this.sy, R = this.vref;
-    for (let v = nv - 1; v >= 0; v--) {
-      if (!R[v]) continue;
-      const dz = f32(pos[3 * v + 2] - cam[2]), dy = f32(pos[3 * v + 1] - cam[1]), dx = f32(pos[3 * v] - cam[0]);
-      const cz = f32(dy * cam[10] + dx * cam[9] + dz * cam[11]), cy = f32(dy * cam[7] + dx * cam[6] + dz * cam[8]);
-      const cx = f32(dy * cam[4] + dx * cam[3] + dz * cam[5]);
-      C[3 * v] = cx; C[3 * v + 1] = cy; C[3 * v + 2] = cz;
-      if (asInt(cz) > 0x40000000) { const q = 200 / cz; SX[v] = fist(trunc(q * cx + 160)); SY[v] = fist(trunc(f32(q) * cy + 100)); }   // fst: x uses the unrounded 200/z, y the stored float
-    }
-    // the visible faces with all three corners at z > 2 into 2048 depth buckets (far first); within a bucket in face order
-    const buckets = this.buckets || (this.buckets = Array.from({ length: 2048 }, () => []));
-    for (const b of buckets) b.length = 0;
-    for (let f = 0; f < nf; f++) {
-      if (!this.fvis[f]) continue;
-      const a = faces[3 * f], b = faces[3 * f + 1], c = faces[3 * f + 2];
-      if (asInt(C[3 * a + 2]) <= 0x40000000 || asInt(C[3 * b + 2]) <= 0x40000000 || asInt(C[3 * c + 2]) <= 0x40000000) continue;
-      let k = fist(trunc(C[3 * a + 2] + C[3 * b + 2] + C[3 * c + 2] + -6)); if (k >= 0x800) k = 0x7ff;
-      buckets[0x7ff - k].push(f);
-    }
+    const draw = !E.quiet;
+    if (draw) this.projectMesh(cam);
     // the sun: 25 units ahead of the camera plus a noise wander
     const s = f32(this.t * 10);
     const wz = f32(noise(E, 0x48, s) * 20), wy = f32(noise(E, 0x3e, s) * 15), wx = f32(noise(E, 0x17, s) * 15);
@@ -169,18 +154,73 @@ export class Canyon {
     }
     // the faces, far to near: lit by the direction to the sun from their first corner (shadeIndex of the cosine and the depth), textured;
     // the edges as antialiased lines as bright as the face's mean shade; the sun's five test pixels marked when its bucket is reached
+    if (draw) this.drawMesh(E, Sx, Sy, Sz);
+    // the flight: 0.00611 per tick, plus a thousandth of the path position per drawn frame. That second part depends on the frame rate; at 60
+    // pictures a second the original would reach the end of the path about 9 s before the music does. The port, which draws 60 (E.tpf = 1),
+    // therefore adds half of it per frame, the speed of the 30-picture reference run: a choice of this port, not the original's code
+    this.t = f32(dt * 0.00611 + this.t + this.t / (E.tpf === 1 && E.holdFlight ? 2000 : 1000));
+    // after row 0x8d0: s, repsh, rep laid over with a jitter (new on every row), and the first 5 columns cleared
+    if (E.pos > 0x8d0) {
+      const X = this.xoff, Y = this.yoff;
+      if (draw) {
+        if (this.f46) rleDecode(back, FB + X[0] + 320 * Y[0], this.rleS, 0);
+        if (this.f4a) rleDecode(back, FB - X[1] - 320 * Y[1], this.rleRepsh, 0);
+        if (this.f4a) rleDecode(back, FB - X[2] + 320 * Y[2], this.rleRep, 0);
+        for (let y = 0; y < 200; y++) back.fill(0, FB + 320 * y, FB + 320 * y + 5);
+      }
+      if (E.pos !== this.lastOffPos) {
+        this.lastOffPos = E.pos;
+        for (let i = 0; i < 3; i++) { X[i] = E.rand() % 5; Y[i] = E.rand() % 7; }
+      }
+    }
+    // the molecules: one after another from row 0x780, drawn inverted over the cave until row 0x8c8, with z1..z3 over them
+    if (this.state < 0 && E.pos >= 0x780) this.state = 0;
+    if (this.state === 0 && E.pos >= 0x7d0) this.state = 1;
+    if (this.state === 1 && E.pos >= 0x800) this.state = 2;
+    if (this.state === 2 && E.pos >= 0x840) this.state = 3;
+    if (this.state >= 0 && E.pos <= 0x8c8) this.molecule(E, dt);
+    E.present(back, FB, 200);
+    return true;
+  }
+
+  // the vertices in use: to the camera, and to the screen when z > 2; then the visible faces with all three corners at z > 2 into 2048
+  // depth buckets (far first; within a bucket in face order). The original compares the bits of z with those of 2.0.
+  projectMesh(cam) {
+    const { pos, faces, nv, nf } = this.M, C = this.cam3, SX = this.sx, SY = this.sy, R = this.vref, vis = this.fvis;
+    const [px, py, pz, rx, ry, rz, ux, uy, uz, fx, fy, fz] = cam;
+    for (let v = nv - 1; v >= 0; v--) {
+      if (!R[v]) continue;
+      const o = 3 * v, dz = f32(pos[o + 2] - pz), dy = f32(pos[o + 1] - py), dx = f32(pos[o] - px);
+      const cz = f32(dy * fy + dx * fx + dz * fz), cy = f32(dy * uy + dx * ux + dz * uz), cx = f32(dy * ry + dx * rx + dz * rz);
+      C[o] = cx; C[o + 1] = cy; C[o + 2] = cz;
+      if (cz > 2) { const q = 200 / cz; SX[v] = fist(trunc(q * cx + 160)); SY[v] = fist(trunc(f32(q) * cy + 100)); }   // fst: x uses the unrounded 200/z, y the stored float
+    }
+    const buckets = this.buckets || (this.buckets = Array.from({ length: 2048 }, () => []));
+    for (const b of buckets) b.length = 0;
+    for (let f = 0; f < nf; f++) {
+      if (vis[f] === 0) continue;
+      const za = C[3 * faces[3 * f] + 2], zb = C[3 * faces[3 * f + 1] + 2], zc = C[3 * faces[3 * f + 2] + 2];
+      if (!(za > 2 && zb > 2 && zc > 2)) continue;
+      let k = fist(trunc(za + zb + zc + -6)); if (k >= 0x800) k = 0x7ff;
+      buckets[0x7ff - k].push(f);
+    }
+  }
+
+  // the mesh and the sun's flare
+  drawMesh(E, Sx, Sy, Sz) {
+    const back = E.back, { pos, nrm, uv, faces } = this.M, C = this.cam3, SX = this.sx, SY = this.sy, buckets = this.buckets;
     const p = new Int32Array(6), attr = new Int32Array(9), L = new Float32Array(3), tex = E.tex(0), Fd = E.tex(7);
     for (let k = 0; k < 0x800; k++) {
       for (const f of buckets[k]) {
         const v0 = faces[3 * f], v1 = faces[3 * f + 1], v2 = faces[3 * f + 2];
-        L[2] = f32(Sz - pos[3 * v0 + 2]); L[1] = f32(Sy - pos[3 * v0 + 1]); L[0] = f32(Sx - pos[3 * v0]); unit(L);
         p[0] = SX[v0]; p[1] = SY[v0]; p[2] = SX[v1]; p[3] = SY[v1]; p[4] = SX[v2]; p[5] = SY[v2];
-        [v0, v1, v2].forEach((v, i) => {
-          const d = f32(L[1] * nrm[3 * v + 1] + L[0] * nrm[3 * v] + L[2] * nrm[3 * v + 2]);
+        if (triSetup(p) <= 0) continue;         // facing away (the original lights it first; nothing keeps that)
+        L[2] = f32(Sz - pos[3 * v0 + 2]); L[1] = f32(Sy - pos[3 * v0 + 1]); L[0] = f32(Sx - pos[3 * v0]); unit(L);
+        for (let i = 0; i < 3; i++) {
+          const v = faces[3 * f + i], d = f32(L[1] * nrm[3 * v + 1] + L[0] * nrm[3 * v] + L[2] * nrm[3 * v + 2]);
           attr[i] = (shadeIndex(d, C[3 * v + 2]) >> 1) + 16;
           attr[3 + i] = fist(trunc(uv[2 * v])); attr[6 + i] = fist(trunc(uv[2 * v + 1]));
-        });
-        if (triSetup(p) <= 0) continue;
+        }
         texGouraud(back, FB, attr, p, tex, Fd);
         let I = trunc((attr[0] + attr[1] + attr[2] - 0x30) / 6) & 255; if (I > 0x1c) I = 0x1c;
         if (I > 1) {
@@ -203,30 +243,6 @@ export class Canyon {
         scaledSprite(back, FB, x - r, y - r, x + r, y + r, E.tex(1), 0, 0x100, 0x100, 70 * n, SAT127);
       }
     }
-    // the flight: 0.00611 per tick, plus a thousandth of the path position per drawn frame. That second part depends on the frame rate; at 60
-    // pictures a second the original would reach the end of the path about 9 s before the music does. The smooth mode (E.tpf = 1) therefore
-    // adds half of it per frame, which keeps the 30-picture speed: a choice of this port, not the original's code
-    this.t = f32(dt * 0.00611 + this.t + this.t / (E.tpf === 1 && E.holdFlight ? 2000 : 1000));
-    // after row 0x8d0: s, repsh, rep laid over with a jitter (new on every row), and the first 5 columns cleared
-    if (E.pos > 0x8d0) {
-      const X = this.xoff, Y = this.yoff;
-      if (this.f46) rleDecode(back, FB + X[0] + 320 * Y[0], this.rleS, 0);
-      if (this.f4a) rleDecode(back, FB - X[1] - 320 * Y[1], this.rleRepsh, 0);
-      if (this.f4a) rleDecode(back, FB - X[2] + 320 * Y[2], this.rleRep, 0);
-      for (let y = 0; y < 200; y++) back.fill(0, FB + 320 * y, FB + 320 * y + 5);
-      if (E.pos !== this.lastOffPos) {
-        this.lastOffPos = E.pos;
-        for (let i = 0; i < 3; i++) { X[i] = E.rand() % 5; Y[i] = E.rand() % 7; }
-      }
-    }
-    // the molecules: one after another from row 0x780, drawn inverted over the cave until row 0x8c8, with z1..z3 over them
-    if (this.state < 0 && E.pos >= 0x780) this.state = 0;
-    if (this.state === 0 && E.pos >= 0x7d0) this.state = 1;
-    if (this.state === 1 && E.pos >= 0x800) this.state = 2;
-    if (this.state === 2 && E.pos >= 0x840) this.state = 3;
-    if (this.state >= 0 && E.pos <= 0x8c8) this.molecule(E, dt);
-    E.present(back, FB, 200);
-    return true;
   }
 
   molecule(E, dt) {
@@ -243,11 +259,11 @@ export class Canyon {
     unit(Up); K.set(Up, 6);
     const o = this.mols[this.state], cs = f32(Math.cos(this.t)), sn = f32(Math.sin(this.t));
     o.M.set([cs, sn, 0, -sn, cs, 0, 0, 0, 1]);
-    transformMol(o, K.subarray(0, 3), K.subarray(3, 12));
-    const mb = this.molBuf; mb.fill(0);
     if (asInt(this.scale) < 0x3f800000) this.scale = f32(dt * 0.0061 + this.scale);
     if (asInt(this.scale) > 0x3f800000) this.scale = 1;
-    const sc = this.scale;
+    if (E.quiet) return;
+    transformMol(o, K.subarray(0, 3), K.subarray(3, 12));
+    const mb = this.molBuf, sc = this.scale; mb.fill(0);
     drawMol(mb, 0, o, 1, 1, f32(sc * 0.5), f32(sc), 0, 0);
     drawMol(mb, 0, o, 2, 2, f32(sc * 0.4), f32(sc * 0.9), 0, 0);
     drawMol(mb, 0, o, 3, 3, f32(sc * 0.3), f32(sc * 0.8), 0, 0);

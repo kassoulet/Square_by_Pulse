@@ -13,7 +13,8 @@ const mod = await import('../web/js/scenes/' + modName + '.js'), Scene = cls ? m
 const here = p => new URL('../' + p, import.meta.url);
 const xm = JSON.parse(fs.readFileSync(here('web/assets/xm_times.json'))), pak = pakOpen(new Uint8Array(fs.readFileSync(here('web/assets/SQUARE.PAK'))));
 const files = { 'people.lzw': new Uint8Array(fs.readFileSync(here('web/assets/PEOPLE.LZW'))), 'zebou.lzw': new Uint8Array(fs.readFileSync(here('web/assets/ZEBOU.LZW'))) };
-const E = new Engine(xm, pak, files); loadEntry(E, entry);
+const E = new Engine(xm, pak, files, 2);   // two ticks per flip, as the goldens
+loadEntry(E, entry);
 
 const gold = n => { try { return fs.readFileSync(gd + '/f' + String(2 * n).padStart(4, '0') + '.bin'); } catch { return null; } };
 const dg = JSON.parse(fs.readFileSync(gd + '/dac.json')); let gp = new Uint8Array(768), gi = 0, gk = [0, 0];

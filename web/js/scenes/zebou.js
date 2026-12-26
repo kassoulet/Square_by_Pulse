@@ -55,18 +55,18 @@ export class Zebou {
     const U2 = Float32Array.of(F[1] * R[2] - F[2] * R[1], F[2] * R[0] - F[0] * R[2], F[0] * R[1] - F[1] * R[0]); unit(U2); C.set(U2, 6);
     const a = f32(t * 0.3), c = f32(Math.cos(a)), s = f32(Math.sin(a));
     this.mol.M.set([c, s, 0, -s, c, 0, 0, 0, 1]);
-    const back = E.back; back.set(E.tex(0).subarray(0, 0xfa00), FB);
+    const back = E.back, draw = !E.quiet; if (draw) back.set(E.tex(0).subarray(0, 0xfa00), FB);
     // a new animation frame on every new song row (68 at most; after that the last one stays), with a new jitter
     if (E.pos !== this.lastPos) {
       if (this.n < 0x44) { this.zp += 0x320; this.buf.set(ZEBOU.subarray(this.zp, this.zp + 0xfa00)); this.zp += 0xfa00; this.n++; }
       this.lastPos = E.pos; this.jx = E.rand() % 5; this.jy = E.rand() % 5;
     }
     const o = FB + this.jx + 320 * this.jy, b = this.buf;
-    for (let i = 0; i < 0xfa00; i++) if (b[i]) back[o + i] = 0x55;
-    transformMol(this.mol, C.subarray(0, 3), C.subarray(3, 12));
-    wireMol(back, FB, this.mol, E.lut, SAT127);
+    if (draw) for (let i = 0; i < 0xfa00; i++) if (b[i]) back[o + i] = 0x55;
+    if (draw) { transformMol(this.mol, C.subarray(0, 3), C.subarray(3, 12));
+      wireMol(back, FB, this.mol, E.lut, SAT127); }
     stripes(E, this.shade, 0, 0x22, 5, -6);
-    rowShade(back, FB, this.shade, 0, E.rand(), E.tex(7), E.K.tables.rnd4);
+    const noiseRow = E.rand(); if (draw) rowShade(back, FB, this.shade, 0, noiseRow, E.tex(7), E.K.tables.rnd4);
     E.present(back, FB, 200);
     return true;
   }

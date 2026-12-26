@@ -58,12 +58,14 @@ export class Tunnel {
     const v = f32(this.T * 5), br = f32(Math.sin(rnd(E, f32(0.8)) + v) * 0.4 + 0.6);
     for (let i = 0; i < 768; i++) { let c = fist(trunc(E.palB[i] * br)); if (c < 0) c = 0; if (c > 63) c = 63; E.palA[i] = c; }
     E.fade.force = 1;
-    srcTableMix(back, FB, E.tex(0), 0, E.tex(6));
-    const X = this.xoff, Y = this.yoff;
-    rleDecode(back, FB + X[0] + 320 * Y[0], this.rleS, 0);
-    rleDecode(back, FB - X[1] - 320 * Y[1], this.rleRepsh, 0);
-    rleDecode(back, FB - X[2] + 320 * Y[2], this.rleRep, 0);
-    for (let y = 0; y < 200; y++) back.fill(0, FB + 320 * y, FB + 320 * y + 5);
+    const X = this.xoff, Y = this.yoff, draw = !E.quiet;
+    if (draw) {
+      srcTableMix(back, FB, E.tex(0), 0, E.tex(6));
+      rleDecode(back, FB + X[0] + 320 * Y[0], this.rleS, 0);
+      rleDecode(back, FB - X[1] - 320 * Y[1], this.rleRepsh, 0);
+      rleDecode(back, FB - X[2] + 320 * Y[2], this.rleRep, 0);
+      for (let y = 0; y < 200; y++) back.fill(0, FB + 320 * y, FB + 320 * y + 5);
+    }
     const h = E.pos >> 1;
     if (h !== this.lastH) { this.lastH = h; for (let i = 0; i < 3; i++) { X[i] = E.rand() % 5; Y[i] = E.rand() % 7; } }
     // the beats from row 0x9ad: the zoom shrinks 1% per row, 5% more on rows 0, 2, 6, 8, 12, 14; the picture = row / 6 (0..2)
@@ -74,11 +76,11 @@ export class Tunnel {
       zoomGrid(this.V, f32(this.zoom * 1.3), 0); clampGrid(this.V, 0, 0, 256, 256);
       k = trunc(k / 6); if (k < 0) k = 0; if (k > 2) k = 2; this.pic = k;
     }
-    if (E.pos > 0x9b0) {
+    if (draw && E.pos > 0x9b0) {
       const F = E.tex(7), row = (0x30 - 2 * (E.pos - 0x9b0)) << 8;
       for (let i = FB; i < FB + 0xfa00; i++) back[i] = F[row + back[i]];
     }
-    if (E.pos > 0x9ae) {
+    if (draw && E.pos > 0x9ae) {
       gridMap(E.tex(3 + this.pic), back, FB + 0xfa00, this.V, 25, 40);
       tableBlend(back, FB, back, FB + 0xfa00, E.tex(7), 0x1f, 48);
     }
@@ -100,6 +102,7 @@ export class Tunnel {
     const U = C.subarray(6, 9), R = Float32Array.of(U[1] * F[2] - U[2] * F[1], U[2] * F[0] - U[0] * F[2], U[0] * F[1] - U[1] * F[0]);
     unit(R); C.set(R, 3);
     const U2 = Float32Array.of(F[1] * R[2] - F[2] * R[1], F[2] * R[0] - F[0] * R[2], F[0] * R[1] - F[1] * R[0]); unit(U2); C.set(U2, 6);
+    if (E.quiet) return;
     // the tube: ring j at z = 2 (u - iu) - 32 + 2j, radius 3 + 2 noise (mirrored to 6 - r on odd rings), twisted by 11 noise
     const Rc = this.rec, Sc = this.scr;
     let z = f32((this.u - iu) * 2 + -32), n = 0;

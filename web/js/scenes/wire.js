@@ -13,6 +13,8 @@ import '../scenes/cubes.js';   // registers the 'stripes' timer callback
 
 export class Wire {
   static entry = 0x2edbd;
+  // from row 0x3bf the plane under the frame holds a picture whose last two columns the blur of the next frame reads (blur13 leaves them)
+  static warm = 2;
   constructor(E) {
     E.fadeFromWhite(0);
     Object.assign(E.fade, { cur: 1, target: f32(0.99900001287460327), step: 0 }); E.fade.force++;
@@ -44,7 +46,8 @@ export class Wire {
       return true;
     }
     if (!(E.pos < 0x49d)) { E.removeCallback('stripes'); return false; }
-    back.fill(0, FB, FB + 64000); back2.fill(0, FB, FB + 64000);
+    const draw = !E.quiet;
+    if (draw) { back.fill(0, FB, FB + 64000); back2.fill(0, FB, FB + 64000); }
     const dt = E.poll();
     this.time = f32(dt * 0.0071 + this.time);
     const pulse = (E.pos & 0x20) && E.pos >= 0x380;
@@ -52,13 +55,18 @@ export class Wire {
     if (this.time > this.path.n) this.time = this.path.n;
     pathCamera(this.path, this.time, E.cam);
     const M = this.M;
-    animateCubeField(E, M, this.angle); projectCubeField(E, M); drawCubeField(E, M);
-    blur13(back, FB + 0xfa00, back, FB, DIV21);
-    blur13(back, FB + 0x1f400, back, FB + 0xfa00, DIV21);
-    planeMix(back, FB, back2, FB, back, FB, E.planes, E.lut);
+    if (draw) {
+      animateCubeField(E, M, this.angle); projectCubeField(E, M); drawCubeField(E, M);
+      blur13(back, FB + 0xfa00, back, FB, DIV21);
+      blur13(back, FB + 0x1f400, back, FB + 0xfa00, DIV21);
+      planeMix(back, FB, back2, FB, back, FB, E.planes, E.lut);
+    }
     stripes(E, this.shade, 0, 0x22, 2, -3);
-    rowShade(back, FB, this.shade, 0, E.rand(), E.tex(7), E.K.tables.rnd4);
-    back.fill(0, FB, FB + 0x500); back.fill(0, FB + 0xf500, FB + 0xfa00);
+    const noiseRow = E.rand();
+    if (draw) {
+      rowShade(back, FB, this.shade, 0, noiseRow, E.tex(7), E.K.tables.rnd4);
+      back.fill(0, FB, FB + 0x500); back.fill(0, FB + 0xf500, FB + 0xfa00);
+    }
     const P1 = FB + 0xfa00, fad = E.tex(7);
     if (E.pos >= 0x3bf && this.phase < 2) {
       if (this.phase === 0) this.phase = 1;
@@ -72,8 +80,8 @@ export class Wire {
       const j = () => trunc(((E.rand() & 3) * (E.rand() & 3)) / 3);   // jitter 0..3
       const s15 = f32(s + 1.5);
       const down = trunc(j() + s15), right = trunc(j() + s15), up = trunc(j() + s), left = trunc(j() + s);
-      satBlur(back, P1, this.sat, left, up, right, down, gain, 200, 0);
-      tableBlend(back, FB, back, P1, fad, 0x1f, 48);
+      if (draw) satBlur(back, P1, this.sat, left, up, right, down, gain, 200, 0);
+      if (draw) tableBlend(back, FB, back, P1, fad, 0x1f, 48);
     }
     if (E.pos >= 0x44f) {
       if (this.phase < 2) { this.phase = 2; E.fadeFromInverse(100); }
@@ -81,8 +89,8 @@ export class Wire {
       if ((E.rand() & 255) < 7) this.c = f32(this.c + Math.abs(rnd(E, 0.3)));
       let k = trunc(((E.rand() & 3) + this.c) * 3); if (k > 0x7f) k = 0x7f;
       const lut = E.lut, pic = E.tex(5);
-      for (let i = 0; i < 64000; i++) back[P1 + i] = lut[(k << 8) + (255 - pic[i])];
-      tableBlend(back, FB, back, P1, fad, 0x1f, 48);
+      if (draw) for (let i = 0; i < 64000; i++) back[P1 + i] = lut[(k << 8) + (255 - pic[i])];
+      if (draw) tableBlend(back, FB, back, P1, fad, 0x1f, 48);
     }
     E.present(back, FB, 200);
     return true;

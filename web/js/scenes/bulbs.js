@@ -100,7 +100,7 @@ export class Bulbs {
   }
   step(E) {
     if (this.exit) { E.fadeFromInverse(10000); return false; }
-    const back = E.back, FB = 0xa00, P2 = FB + 0xfa00, F = E.tex(7);
+    const back = E.back, FB = 0xa00;
     const dt = E.poll();
     const tu = dt * 0.0052 + this.t; this.t = f32(tu);
     let A = f32(Math.sin(tu * f32(13)) * 0.3 + 0.7 - this.g);    // [esp+0x5f0]
@@ -116,6 +116,14 @@ export class Bulbs {
     // (here the original formats p and z with sprintf and hands the text to 0x1c204, an empty routine: a debug print)
     let z = f32((pt - 10.5) * 30 + 30); if (z > 60) z = f32(60); if (!(z >= 30)) z = f32(30);
     this.z = z;
+    if (!E.quiet) this.draw(E, A, B, z);
+    E.present(back, FB, 200);
+    if (E.pos >= 0x1ff) this.exit = true;
+    return true;
+  }
+  // the frame: no state of the scene changes from here on
+  draw(E, A, B, z) {
+    const back = E.back, FB = 0xa00, P2 = FB + 0xfa00, F = E.tex(7);
     for (const b of this.zb) b.length = 0;
     for (const [a, b] of this.pairs) { a.pos[1] = z; b.pos[1] = z; transformObject(a, this.cam, this.g, this.zb); transformObject(b, this.cam, this.g, this.zb); }
     back.fill(0, FB + 0xfa00, FB + 0x1f400);
@@ -175,8 +183,5 @@ export class Bulbs {
       ox = fist(noise(E, 0xb, m) * f32(3)); oy = fist(noise(E, 0x17, m) * f32(3));
       if (k >= 0 && k < 5) tableBlend(back, FB + ox + oy * 320, this.cr[k], 0, F, 0x1f, 48);
     }
-    E.present(back, FB, 200);
-    if (E.pos >= 0x1ff) this.exit = true;
-    return true;
   }
 }

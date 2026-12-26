@@ -1,4 +1,4 @@
-// node tools/thumbs.mjs OUTDIR K1 K2 ... : frames K of the port's chained run as PPM (6-bit DAC -> 8 bit), for the site's scene gallery
+// node tools/thumbs.mjs OUTDIR K1 K2 ... : frames K (60 a second) of the port's chained run as PPM (6-bit DAC -> 8 bit), for the site's scene gallery
 // (then: python3 -I -c "from PIL import Image; ..." to resize to 4:3 webp, see README "Site").
 import fs from 'fs';
 import { Demo, FILES } from '../web/js/demo.js';

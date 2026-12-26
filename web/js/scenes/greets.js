@@ -16,6 +16,9 @@ const radius = (k, c, a, b) => { const q = (1 - k) * 7; return exp(-q * f32(q) *
 
 export class Greets {
   static entry = 0x28f64;
+  // half of every picture goes into the next one
+  static warm = 64;
+  cold(E) { if (this.phase === 0) E.back.fill(0, FB, FB + 128000); }
   constructor(E) {
     const baby = E.file('baby.raw');
     E.palB.set(baby.subarray(0, 768));
@@ -58,7 +61,7 @@ export class Greets {
           E.fade.cur = f32(this.k * 1.2); if (E.fade.cur > 1) E.fade.cur = 1; E.fade.force = 1;
         }
         const r0 = radius(this.k, 0.1, 100, -1), r = r0 < 0 ? 0 : f32(r0);
-        boxBlur(this.out, this.I, trunc(r), trunc(r), trunc(r + 1.5), trunc(r + 1.5), trunc(256 - this.k * 200), 240, 0);
+        if (!E.quiet) boxBlur(this.out, this.I, trunc(r), trunc(r), trunc(r + 1.5), trunc(r + 1.5), trunc(256 - this.k * 200), 240, 0);
         E.present(this.out, 0, 240); E.fade.force = 1; return true;
       }
       this.phase = 2; back.fill(0, FB, FB + 0x12c00);
@@ -67,24 +70,26 @@ export class Greets {
     return false;
   }
   feedbackFrame(E) {
-    const back = E.back, S = FB + 64000, V = this.V, t = this.t;
-    // the baby picture through a noise grid that swings left and right
-    waveGrid(E, V, f32(t * 3), 26);
-    let swing = f32(Math.sin(t) * 2.5); if (Math.sin(t) * 2.5 < -2) swing = -2; if (swing > 2) swing = 2;
-    blendGridSwap(V, swing, -64, 0, 256, 200, 26); clampGrid(V, 10, 0, 300, 230);
-    gridMap(E.tex(0), back, S, V, 25, 40);
-    // feedback: the previous frame squeezed to 256 columns becomes a texture, warped again, averaged and mapped through the curve
-    const sq = E.tex(1);
-    for (let g = 0, s = FB, d = 0; g < 0xc80; g++, s += 20, d += 16) for (let k = 0; k < 4; k++) for (let b = 0; b < 4; b++) sq[d + 4 * k + b] = back[s + 5 * k + b];
-    waveGrid(E, V, f32(t * 2 + 10), 26); blendGridSwap(V, f32(0.3), 2, 0, 266, 200, 26);
-    const B2 = E.tex(2); gridMap(sq, B2, 0, V, 25, 40);
-    for (let i = 0; i < 64000; i++) back[FB + i] = CURVE[(((B2[i] + B2[i + 1]) >> 1) + (back[S + i] >> 1)) >> 1];
-    // next frame: the visible picture plus the mirrored baby picture on the left 256 columns
-    const baby = E.tex(0);
-    for (let y = 0; y < 200; y++) {
-      const o = FB + y * W;
-      for (let x = 0; x < 256; x++) back[o + 64000 + x] = SAT255[back[o + x] + (baby[y * 256 + 255 - x] >> 1)];
-      for (let x = 256; x < 320; x++) back[o + 64000 + x] = back[o + x];
+    const back = E.back, S = FB + 64000, V = this.V, t = this.t, draw = !E.quiet;
+    if (draw) {
+      // the baby picture through a noise grid that swings left and right
+      waveGrid(E, V, f32(t * 3), 26);
+      let swing = f32(Math.sin(t) * 2.5); if (Math.sin(t) * 2.5 < -2) swing = -2; if (swing > 2) swing = 2;
+      blendGridSwap(V, swing, -64, 0, 256, 200, 26); clampGrid(V, 10, 0, 300, 230);
+      gridMap(E.tex(0), back, S, V, 25, 40);
+      // feedback: the previous frame squeezed to 256 columns becomes a texture, warped again, averaged and mapped through the curve
+      const sq = E.tex(1);
+      for (let g = 0, s = FB, d = 0; g < 0xc80; g++, s += 20, d += 16) for (let k = 0; k < 4; k++) for (let b = 0; b < 4; b++) sq[d + 4 * k + b] = back[s + 5 * k + b];
+      waveGrid(E, V, f32(t * 2 + 10), 26); blendGridSwap(V, f32(0.3), 2, 0, 266, 200, 26);
+      const B2 = E.tex(2); gridMap(sq, B2, 0, V, 25, 40);
+      for (let i = 0; i < 64000; i++) back[FB + i] = CURVE[(((B2[i] + B2[i + 1]) >> 1) + (back[S + i] >> 1)) >> 1];
+      // next frame: the visible picture plus the mirrored baby picture on the left 256 columns
+      const baby = E.tex(0);
+      for (let y = 0; y < 200; y++) {
+        const o = FB + y * W;
+        for (let x = 0; x < 256; x++) back[o + 64000 + x] = SAT255[back[o + x] + (baby[y * 256 + 255 - x] >> 1)];
+        for (let x = 256; x < 320; x++) back[o + 64000 + x] = back[o + x];
+      }
     }
     // the words: each moves toward the viewer; odd words fly the other way (depth mirrored around 8)
     const dt = E.poll();
@@ -93,12 +98,14 @@ export class Greets {
       if (!(w.z > 1 && w.z < 15)) return;
       if (i & 1) w.z = f32(16 - w.z);
       const z = w.z;
-      let n = Math.abs(trunc((z - 8) * 10)); if (n >= 64) n = 63;
-      rowBlur(this.blurTmp, 0, w.blk, 32, 0x200, 0x200, n + 1, 64, 0x80, this.blurTab, 0x4000, ((0x10000 - (n + 1) * 1000) / (n + 1)) | 0);
-      const s = f32(10 / z), sx = trunc(w.x * s + 160), sy = trunc(w.y * s + 100), s3 = f32(s * 0.3);
-      let bright = trunc(128 - z * 5); if (bright > 100) bright = 200 - bright;
-      const h = f32(s3 * 64), wd = f32(s3 * 512);
-      scaledSprite(back, S, trunc(f32(sx) - wd), trunc(f32(sy) - h), trunc(sx + wd), trunc(sy + h), this.blurTmp, 0, 0x200, 0x40, bright, SAT127);
+      if (draw) {
+        let n = Math.abs(trunc((z - 8) * 10)); if (n >= 64) n = 63;
+        rowBlur(this.blurTmp, 0, w.blk, 32, 0x200, 0x200, n + 1, 64, 0x80, this.blurTab, 0x4000, ((0x10000 - (n + 1) * 1000) / (n + 1)) | 0);
+        const s = f32(10 / z), sx = trunc(w.x * s + 160), sy = trunc(w.y * s + 100), s3 = f32(s * 0.3);
+        let bright = trunc(128 - z * 5); if (bright > 100) bright = 200 - bright;
+        const h = f32(s3 * 64), wd = f32(s3 * 512);
+        scaledSprite(back, S, trunc(f32(sx) - wd), trunc(f32(sy) - h), trunc(sx + wd), trunc(sy + h), this.blurTmp, 0, 0x200, 0x40, bright, SAT127);
+      }
       if (i & 1) w.z = f32(16 - w.z);   // back (not exactly: the float rounding of 16-z twice is kept)
     });
     this.t = f32(dt * 0.00555 + t);
@@ -109,11 +116,11 @@ export class Greets {
       this.nyFade = 1; E.palB.set(this.nyPal); Object.assign(E.fade, { cur: 0, target: 1, step: f32(0.0001) });
     }
     const r0 = radius(this.k, 0.1, 100, -1), r = r0 < 0 ? 0 : f32(r0);
-    boxBlur(this.out, this.I, trunc(r), trunc(r), trunc(r + 1.5), trunc(r + 1.5), trunc(256 - this.k * 200), 240, 0);
+    if (!E.quiet) boxBlur(this.out, this.I, trunc(r), trunc(r), trunc(r + 1.5), trunc(r + 1.5), trunc(256 - this.k * 200), 240, 0);
     const m = trunc(this.k * 255) << 8; E.fade.cur = f32(1 - this.k);
     this.k = f32(this.k - dt * 0.0055); if (this.k < 0) this.k = 0;
     const L = E.lut, out = this.out;
-    for (let i = 0; i < 64000; i++) out[0x1900 + i] = SAT255[L[m + back[S + i]] + out[0x1900 + i]];
+    if (!E.quiet) for (let i = 0; i < 64000; i++) out[0x1900 + i] = SAT255[L[m + back[S + i]] + out[0x1900 + i]];
     E.present(out, 0, 240); E.fade.force = 1;
   }
 }

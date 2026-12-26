@@ -55,6 +55,7 @@ export class People {
     const beat = trunc(E.pos / 32); if (beat !== this.beat) { this.beat = beat; this.speed = 1; }
     let a = trunc(this.p);
     if (a + 1 > this.frame) { this.frame++; this.p = f32(this.p - a + this.frame + -1); }   // one more frame decoded: the position is re-based
+    if (E.quiet) { E.present(E.back, FB + 20 * W, 200); return true; }   // the rest is drawn from p and speed alone
     // cross-fade of frames frame-1 and frame (frame 0 twice at the start), brightness amp, weights from the fraction
     const F = frames(E), A = F[Math.max(0, this.frame - 1)], B = F[this.frame];
     a = trunc(this.p); const fr = f32(this.p - a), fr1 = f32(1 - fr);

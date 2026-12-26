@@ -1,4 +1,4 @@
-// node tools/ratecheck.mjs [FPS=60] : the port's whole chained run (web/js/demo.js) at FPS pictures a second (60 = one 60 Hz tick per flip,
+// node tools/ratecheck.mjs [FPS] : the port's whole chained run (web/js/demo.js) at FPS pictures a second (argument or env FPS; default 60, the player's rate = one 60 Hz tick per flip,
 // 30 = two) against the recompiled original (re/rc, offline oracle) run at the same rate, picture by picture (pixels + DAC as shown), in lockstep.
 // The oracle is chained here: every scene call starts from its own entry snapshot (re/rc/assets), with the engine state the previous call
 // left in the ORACLE's memory written over it (clock, song position, rand seed, palettes, fade, callbacks, stripes, texture and frame
@@ -10,7 +10,7 @@ import fs from 'fs'; import zlib from 'zlib';
 import * as R from '../re/rc/x86rt.mjs';
 import { RcScene, unpackInit } from '../re/rc/rcscene.mjs';
 import { Demo, FILES } from '../web/js/demo.js';
-const fps = +(process.argv[2] || 60), tpf = 60 / fps, orig = process.env.FLIGHT === 'orig';
+const fps = +(process.argv[2] || process.env.FPS || 60), tpf = 60 / fps, orig = process.env.FLIGHT === 'orig';
 const P = p => new URL('../' + p, import.meta.url), xm = JSON.parse(fs.readFileSync(P('web/assets/xm_times.json'))), files = {};
 for (const n of FILES) files[n] = new Uint8Array(fs.readFileSync(P('web/assets/' + n)));
 RcScene.ext['zebou.lzw'] = files['ZEBOU.LZW']; RcScene.ext['people.lzw'] = files['PEOPLE.LZW'];

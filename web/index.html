@@ -25,10 +25,13 @@ p.k{max-width:900px;opacity:.75;text-align:center;margin:0 16px 8px}
 
 <section class="sec" id="what"><h2>What you are watching</h2>
 <p><b>square</b> is a four-and-a-half-minute demo for DOS by <b>Pulse</b> (code Statix, extra code Dune, graphics Haplo, Zeb and Mario, music Mario and Shad), first at the SERVO98 party (<a href="about.html">more about the original</a>). Every scene was reverse engineered from <code>SQUARE.EXE</code> and rewritten as readable JavaScript, one module per scene (<code>js/scenes/</code>) plus the shared engine and effects; the port runs live in a Web Worker, computing each frame when the music reaches it from the demo's own data files: no frame is precomputed or stored. Its pixels and palette were compared byte for byte with an uninterrupted run of the original in an emulator (<a href="porting.html">how it was done</a>).</p>
-<table><tr><th>frames</th><th>result against the emulated original</th></tr>
-<tr><td>0 .. 7890</td><td><b>exact</b>: 0 differing pixels and palette entries, every frame to the end of the music, computed in one chained run from frame 0</td></tr>
-<tr><td>7891</td><td>not verifiable: the last frame is drawn after the song position loops, which the emulator harness does not model</td></tr></table>
-<p>A seek replays the port from the start of the scene the time falls in (a snapshot of the port's state, taken as the demo passes each scene start); a forward seek far into the demo first runs every scene up to it, which can take several seconds.</p>
+<p>The player draws 60 pictures a second, one per step of the original's clock. The original has no frame limit; the emulated run has 30 pictures a second, so the port was compared with it at that rate, and at 60 with an offline translation of the original's code.</p>
+<table><tr><th>compared</th><th>result</th></tr>
+<tr><td>with the emulated original, 30 pictures a second</td><td><b>exact</b>: 0 differing pixels and palette entries in the 7,891 pictures up to the end of the music, computed in one chained run from the start</td></tr>
+<tr><td>with the translated original, 60 pictures a second (what you see)</td><td><b>exact</b>: 0 differing pixels and palette entries in all 15,782 pictures, with the one change below made on both sides</td></tr>
+<tr><td>the very last picture</td><td>not verifiable against the emulator: it is drawn after the song position loops, which the harness does not model</td></tr></table>
+<p>One change on purpose: the camera flight through the canyon, which the original speeds up with every picture it draws, is held at the speed it has at 30 pictures a second, so that the scene ends with its music (<a href="porting.html">details</a>).</p>
+<p>A seek replays the port from the start of the scene the time falls in (a snapshot of the port's state), without drawing the pictures on the way; a jump far ahead in the first seconds can take a few seconds more, until a second worker has run through the demo once.</p>
 </section>
 
 <section class="sec" id="gallery"><h2>Scenes</h2>
@@ -65,11 +68,10 @@ document.querySelectorAll('.gal a[data-t]').forEach(a => a.addEventListener('cli
 </script>
 <script type="module">
 // The readable port (js/demo.js) runs in a worker (js/worker.js) that computes the frame the clock maps to: frame k is shown at
-// k/30 s (every flip is followed by two 60 Hz timer ticks, engine.js), the music time the original reads its song position at.
-// ?fps=60 = the smooth mode: one tick per flip, frame k at k/60 s; any other value is the default, 30.
-const FPS=new URLSearchParams(location.search).get('fps')==='60'?60:30;
+// k/60 s (every flip is followed by one 60 Hz timer tick, engine.js), the music time the original reads its song position at.
+const FPS=60;
 const $=id=>document.getElementById(id),c=$('c').getContext('2d');c.fillStyle='#000';c.fillRect(0,0,320,200);c.fillStyle='#888';c.font='16px sans-serif';c.textAlign='center';c.fillText('press Play',160,100);
-const xm=await (await fetch('assets/xm_times.json')).json();let lastFrame=FPS===60?15781:7891,dur=Math.min(xm.length,(lastFrame+1)/FPS);$('seek').max=Math.floor(dur);
+const xm=await (await fetch('assets/xm_times.json')).json();let lastFrame=15781,dur=Math.min(xm.length,(lastFrame+1)/FPS);$('seek').max=Math.floor(dur);
 const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 let cp,ac,playing=false,t0=0,w0=0,started=false;const now=()=>performance.now()/1000,cur=()=>playing?Math.min(dur,t0+now()-w0):t0;
 async function init(){if(started)return;started=true;const {ChiptuneJsPlayer}=await import('./vendor/chiptune3.js');ac=new AudioContext();cp=new ChiptuneJsPlayer({context:ac,repeatCount:0});cp.gain.connect(ac.destination);await new Promise(r=>cp.onInitialized(r));cp.play(music);if(t0>0)cp.setPos(Math.min(t0,xm.length-.01));playing=true;w0=now();}
@@ -79,20 +81,29 @@ function seek(t){t=Math.max(0,Math.min(dur-.01,t));t0=t;w0=now();if(cp)cp.setPos
 $('pp').onclick=pp;$('b5').onclick=()=>seek(cur()-5);$('f5').onclick=()=>seek(cur()+5);$('seek').oninput=e=>seek(+e.target.value);
 addEventListener('keydown',e=>{if(e.key==='p'||e.key===' '){e.preventDefault();pp();}if(e.key==='ArrowLeft')seek(cur()-5);if(e.key==='ArrowRight')seek(cur()+5);});
 let shown=-1,asked=-1,busy=null,ms=0,img=null;
-const w=new Worker(FPS===60?'js/worker.js?fps=60':'js/worker.js',{type:'module'});
+const rgb=new Uint8ClampedArray(1024).fill(255),rgb32=new Uint32Array(rgb.buffer);   // the 6-bit DAC palette as 256 canvas pixels
+const w=new Worker('js/worker.js',{type:'module'});
 w.onmessage=e=>{const m=e.data;if(m.ready){ready=true;$('pp').textContent='Play';window.demoReady=true;}
- else if(m.fr){const R=m.rows;if(c.canvas.height!==R)c.canvas.height=R;if(!img||img.height!==R)img=c.createImageData(320,R);const im=img.data,f=m.fr,p=m.pal;
-  for(let i=0;i<320*R;i++){const q=f[i]*3,o=i*4;im[o]=p[q]*255/63;im[o+1]=p[q+1]*255/63;im[o+2]=p[q+2]*255/63;im[o+3]=255;}c.putImageData(img,0,0);shown=m.k;ms=m.ms;busy=null;}
+ else if(m.fr){const R=m.rows;if(c.canvas.height!==R)c.canvas.height=R;if(!img||img.height!==R)img=c.createImageData(320,R);const f=m.fr,p=m.pal,px=new Uint32Array(img.data.buffer);
+  for(let i=0;i<256;i++){rgb[4*i]=p[3*i]*255/63;rgb[4*i+1]=p[3*i+1]*255/63;rgb[4*i+2]=p[3*i+2]*255/63;}
+  for(let i=0;i<320*R;i++)px[i]=rgb32[f[i]];c.putImageData(img,0,0);shown=m.k;ms=m.ms;busy=null;}
  else if(m.busy!==undefined)busy=m;else if(m.done){lastFrame=m.last;dur=Math.min(xm.length,(lastFrame+1)/FPS);$('seek').max=Math.floor(dur);}};
 w.onerror=e=>console.error('port worker',e);
 // the scout: a second worker that runs the demo ahead once and passes on the engine state at every scene start, so later jumps are short
-let scout=null;const startScout=()=>{if(scout||!ready)return;scout=new Worker('js/worker.js?scout'+(FPS===60?'&fps=60':''),{type:'module'});scout.onmessage=e=>w.postMessage(e.data);};
-const draw=t=>{const k=Math.max(0,Math.min(lastFrame,Math.floor(t*FPS)));if(k!==asked){asked=k;w.postMessage({k});startScout();}};
+let scout=null;const startScout=()=>{if(scout||!ready)return;scout=new Worker('js/worker.js?scout',{type:'module'});scout.onmessage=e=>w.postMessage(e.data);};
+const draw=(t,k=Math.floor(t*FPS))=>{k=Math.max(0,Math.min(lastFrame,k));if(k!==asked){asked=k;w.postMessage({k});startScout();}};
 $('pp').textContent='Loading...';fetch('assets/music/SQUADEMO.XM').then(r=>r.arrayBuffer()).then(b=>{music=b;});
-(function loop(){const t=cur();if(started||asked>=0)draw(t);requestAnimationFrame(loop);})();
+// While playing, the clock is read at the browser's refresh time (steady, unlike the moment this function gets to run), and a new picture is due
+// as soon as the clock is within a quarter of it: on a 60 Hz screen that is one per refresh. Rounding down alone gave the same picture twice and
+// then skipped one whenever the refresh fell close to a picture's start.
+(function loop(at){
+ if(playing&&at!==undefined){const t=Math.min(dur,t0+Math.max(0,at/1000-w0)),x=t*FPS;
+  if(x>=asked-.25&&x<asked+.75);else draw(t,x>=asked+.75&&x<asked+2.25?asked+1:Math.floor(x));}
+ else if(started||asked>=0)draw(cur());
+ requestAnimationFrame(loop);})();
 setInterval(()=>{$('seek').value=cur();$('tm').textContent=fmt(cur())+' / '+fmt(dur);$('rc').textContent=shown<0?'':'real-time port: frame '+shown+(ms?', '+ms.toFixed(1)+' ms/frame in the worker':'')+(busy?' - seeking: computing frame '+busy.busy+' of '+busy.goal:shown!==asked?' (computing)':'');},250);
 {const q=new URLSearchParams(location.search).get('t');if(q!==null){t0=Math.max(0,+q||0);draw(t0);}}
-Object.assign(window,{seekTo:seek,shown:()=>shown,fps:FPS,wantFrame:t=>Math.floor(t*FPS),lastFrame:()=>lastFrame});
+Object.assign(window,{seekTo:seek,shown:()=>shown,wantFrame:t=>Math.floor(t*FPS),lastFrame:()=>lastFrame});
 
 // The 320x200 (or 320x480) picture is stretched to the 4:3 box of #stage (CSS aspect-ratio), as on a 4:3 monitor.
 </script></body></html>

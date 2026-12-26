@@ -39,9 +39,11 @@ export class Molecules {
     if (E.pos > 0x337 && this.phase === 1) {   // then the grey palette becomes the scene's and fades to black
       E.palA.set(E.palB); E.fadeFromBlack(0); Object.assign(E.fade, { cur: 0, target: 1 }); this.phase = 2;
     }
-    const back = E.back; back.fill(this.key, FB, FB + 64000);
+    const back = E.back;
     const dt = E.poll();
     const td = dt * 0.3 + this.t; this.t = f32(td);
+    if (E.quiet) { E.present(back, FB, 200); return true; }   // nothing below is kept for the next frame
+    back.fill(this.key, FB, FB + 64000);
     // the camera: rows = X(pitch) Y(yaw), the pitch a noise curve of the unrounded clock, the yaw 0.018 t; placed 25 units back along row 2
     const a1 = noise(E, 0xb, f32(td * 0.2)) * 0.2, c1 = f32(Math.cos(a1)), s1 = f32(Math.sin(a1));
     const a2 = td * 0.018, c2 = f32(Math.cos(a2)), s2 = f32(Math.sin(a2));

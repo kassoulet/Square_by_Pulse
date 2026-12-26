@@ -36,6 +36,9 @@ function loadMesh(E, name) {
 
 export class Brain {
   static entry = 0x32a9a;
+  // a quarter of every picture stays in the glow plane
+  static warm = 16;
+  cold(E) { E.back.fill(0, FB, FB + 128000); }
   constructor(E, end) {
     this.end = end;                      // the song position the call runs to (its argument)
     E.meshRuns++;                        // 0x1084dc
@@ -61,7 +64,7 @@ export class Brain {
   step(E) {
     if (this.done) return this.leave(E);
     const back = E.back;
-    back.fill(0, FB, FB + 64000);
+    if (!E.quiet) back.fill(0, FB, FB + 64000);
     // palette pulse: sine of the time, +1 on the first of every 8 beats, plus noise while inverted
     let k = f32(Math.sin(this.T * 0.1 * 5) * 0.4 + 0.6);
     if ((this.beat & 7) === 0) k = f32(1 + k);
@@ -98,6 +101,7 @@ export class Brain {
     const F = [0xb, 0x15, 0x1f].map((e, i) => f32(f32(noise(E, e, T2) * 2) - P[i])); normalize(F);
     const R = cross(this.up, F); normalize(R);
     const U = cross(F, R); normalize(U); this.up = U;
+    if (E.quiet) { E.present(back, FB, 200); if (E.pos >= this.end) this.done = true; return true; }
     // light direction on its own noise path
     const T3 = f32(T * 11 / 10);
     const L = [noise(E, 0x17, T3), noise(E, 0x21, T3), noise(E, 0x42, f32(T * 17 / 10))]; normalize(L);

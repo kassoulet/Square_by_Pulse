@@ -12,7 +12,7 @@
 <p><b>square</b> is a four-and-a-half-minute PC demo by <b>Pulse</b> (pLsE, members in France, Poland, Finland, Norway and the UK), the winner of the SERVO98 demo competition; this is the "final version" released after the party. Its NFO calls it a "mega rushed compo version with lots of bugs" and "another frantic rush demo - never again I say". The code is by Statix, built on his 1997 engine (the binary says "demo by alex `statix' evans (c) 1997"), with a light effect by Dune.</p>
 <p>It is a fast cut of fifteen scenes over one tracked module: flares over a portrait, a sphere, molecules, wireframes, a cave flight, a tunnel, a brain, a field of cubes and a crowd of people, nearly all of them full-screen 3D or feedback effects laid over hand-drawn and scanned pictures through colour tables.</p>
 
-<figure><img src="assets/g4500.webp" alt="a frame of the canyon scene" width="480" height="360"><figcaption>Frame 4500 (2:30), rendered by the port: the canyon scene.</figcaption></figure>
+<figure><img src="assets/g4500.webp" alt="a frame of the canyon scene" width="480" height="360"><figcaption>2:30, rendered by the port: the canyon scene.</figcaption></figure>
 
 <h2>Credits</h2>
 <p>From the NFO ("the culprits"; e-mail addresses left out):</p>
@@ -42,7 +42,7 @@
 <p>Watcom C/C++ with hand-written assembler inner loops, the x87 FPU everywhere (in its default 53-bit precision, control word 0x127f), MIDAS for the music. <code>main</code> computes a few tables at start-up ("life takes time ......": the planet sphere, the canyon cave by marching cubes, random and multiply tables), then calls the scene functions one after another. Each scene runs its own frame loop until the song position (order x 64 + row) passes its end; a 60 Hz timer callback ticks a counter and runs registered callbacks, among them the palette crossfade that rewrites the 768 DAC values every tick. Frames are drawn into a 320-wide back buffer and copied to the VGA in an unchained (mode X-like) mode, 320x200, 320x240 or 320x480. The last scene ends when the module loops back to its start; <code>main</code> then stops the music and returns to text mode.</p>
 
 <h2>Scenes</h2>
-<p>Start times are those of the port's run (frame / 30 s); the function is the original's scene function.</p>
+<p>Start times are those of the port's run (frame / 60 s); the function is the original's scene function.</p>
 <table><tr><th>start</th><th>function</th><th>scene</th><th>what it shows</th></tr>
 <tr><td><a href="index.html?t=0.00">0:00</a></td><td><code>0x29a81</code></td><td>opening</td><td>320x480: the compo2.raw portrait lit by sun flares that pop up on the beat, then sharpened by a shrinking box blur and replaced by a warped plasma; the SQUARE logo below through a widening row blur; ends on a white frame</td></tr>
 <tr><td><a href="index.html?t=21.07">0:21</a></td><td><code>0x366f2</code></td><td>bulbs</td><td>spiked and bulbous objects on a ring in an ellipsoid room lit by three wandering lights, environment-textured, with glowing wireframe edges, seen from a spline camera path</td></tr>

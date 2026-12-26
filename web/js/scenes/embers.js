@@ -10,6 +10,9 @@ import { normalize, cross } from '../vec.js';
 
 export class Embers {
   static entry = 0x33b7e;
+  // the trail keeps 7/8 of itself from frame to frame
+  static warm = 160;
+  cold(E) { E.tex(1).fill(0); E.tex(2).fill(0); E.back.fill(0, FB + 64000, FB + 128000); }
   constructor(E) {
     this.cam = [0, 0, -5]; this.fwd = [0, 0, 1]; this.up = [0, 1, 0]; this.right = [1, 0, 0];
     this.t = 4; this.budget = 0; this.V = newGrid();
@@ -25,7 +28,7 @@ export class Embers {
   step(E) {
     if (!(E.pos < 0xa7f)) { if (this.done) return false; this.done = true; E.invert = 0; E.back.fill(0, FB, FB + 64000); E.present(E.back, FB, 200); return true; }
     const back = E.back, t = this.t;
-    back.fill(0, FB, FB + 64000);
+    if (!E.quiet) back.fill(0, FB, FB + 64000);
     // three noise directions that move the points
     const N = [0, 1, 2].map(c => [noise(E, 10 * c + 0xb, f32(t * 0.4)), noise(E, 10 * c + 0x6e, f32(t * 0.3)), f32(noise(E, 10 * c + 0x37, f32(t * 0.5)) * 0.1)]);
     // camera: position on a noise path (radius 19.5), looking at a noise point 11 time units behind
@@ -41,7 +44,7 @@ export class Embers {
     const dt = E.poll();
     this.t = f32(dt * 0.051 + this.t);
     this.budget += 4 * dt;
-    let left = this.budget; const T = this.t;
+    let left = E.quiet ? 0 : this.budget; const T = this.t;
     for (let r = 0; r < 25 && left > 0; r++) for (let c = 0; c < 25 && left > 0; c++) {
       const a = 2 * c, b = 3 * r; left--;
       const z = f32(noise(E, 0x29, f32(a * N[2][0] + b * N[2][1] + T * N[2][2])) * 9);
@@ -58,13 +61,18 @@ export class Embers {
       addDword(back, o, 0x050a0a05); addDword(back, o + W, 0x0a14140a); addDword(back, o + 2 * W, 0x0a14140a); addDword(back, o + 3 * W, 0x050a0a05);
     }
     // glow plane (the 200 rows below the frame) fed by the dots, blurred into the next trail
-    const G = FB + 64000; glowAdd(back, G, back, FB, SAT127);
+    const G = FB + 64000;
+    if (E.quiet) {
+      while (E.pos > this.zoomRow) { E.fade.force = 1; this.zoom = f32(this.zoom * 1.0051); this.zoomRow++; zoomGrid(this.V, f32(this.zoom * 1.3), E.pos - 0xa60); clampGrid(this.V, 0, 0, 256, 256); }
+      this.trail.reverse(); E.present(back, FB, 200); return true;
+    }
+    glowAdd(back, G, back, FB, SAT127);
     const A = E.tex(this.trail[0]), B = E.tex(this.trail[1]);
     for (let i = 320; i < 0xf8c0; i++) B[i] = SAT255[((A[i - 1] + A[i + 1] + A[i - 320] + A[i + 320] + A[i] + A[i - 2] + A[i + 2]) >> 3) + back[G + i]];
     this.trail.reverse();
     // picture, trail through the colour table
-    back.set(E.tex(0).subarray(0, 64000), FB);
     const fad = E.tex(7);
+    back.set(E.tex(0).subarray(0, 64000), FB);
     tableBlend(back, FB, A, 0, fad, 0x3f, 16);
     // from row 0xa60: one zooming texture grid per music row (catching up), mapped into the old trail
     while (E.pos > this.zoomRow) {

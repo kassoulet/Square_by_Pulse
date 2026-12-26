@@ -3,15 +3,18 @@
 //    scene; and, where GOLD (default ~/tmp/claude/pls_sqrf-agent) holds the golden frames of a scene (g_rcXXX/fNNNN.bin, from
 //    tools/oracle_gold.mjs re/rc/assets/rcXXX.bin.gz), every frame of the chained run against them.
 // 2. A second Demo seeks like the worker: back to a scene-start snapshot (Demo.snapshot/restore) and replays; each target frame must
-//    hash the same as in the straight run.  Env SEEK=0 skips part 2.
-// Env FPS=60: the same for the player's smooth mode (one tick per flip); the goldens are 30-picture runs and are not compared then
-// (tools/ratecheck.mjs compares that mode with the recompile).
+//    hash the same as in the straight run.  Env SEEK=0 skips parts 2 and 3.
+// 3. (env UNDRAWN=0 skips it) The scout's run: Demo.drawFrom = Infinity, no frame drawn except the last four of a scene. Then every scene is
+//    run from the snapshot that run left at its start, all its frames drawn and compared with the straight run; in the scenes that keep
+//    nothing in the frame buffers from picture to picture (ALONE) these buffers are put back before every frame to what the scene's first
+//    frame left there (undrawn frames do not write them), so every frame is checked as the target of a jump that draws nothing else
+//    (the last Demo.DRAWN frames are always drawn, so they are run on).
 import fs from 'fs';
 import { Demo, FILES } from '../web/js/demo.js';
 const R = p => new URL('../' + p, import.meta.url);
 const xm = JSON.parse(fs.readFileSync(R('web/assets/xm_times.json'))), files = {};
 for (const n of FILES) files[n] = new Uint8Array(fs.readFileSync(R('web/assets/' + n)));
-const FPS = +(process.env.FPS || 30);
+const FPS = +(process.env.FPS || 60);
 const GOLD = FPS !== 30 ? '/nonexistent' : process.env.GOLD || process.env.HOME + '/tmp/claude/pls_sqrf-agent';
 // FULL (default GOLD/full/gold): one uninterrupted Unicorn run of the original from boot (re/rc_gold.py with SNAPDIR, no LOAD/JUMP), whose
 // present hook fires twice per flip: frame k = fNNNN.bin with NNNN = 2k, DAC writes tagged as in port_test (<= 2k before frame k).
@@ -52,8 +55,8 @@ if (process.env.SEEK !== '0') {
   let it = d.frames(), cur = -1, last = null;
   const step = () => { const r = it.next(); if (r.done) return false; cur = r.value.k; last = r.value; return true; };
   function seek(k) {
-    const s = d.sceneOf(k);
-    if (k < cur || (snaps[s] && d.start[s] > cur)) { d.restore(snaps[s]); it = d.frames(d.script(s), d.start[s]); cur = d.start[s] - 1; }
+    const s = d.sceneOf(k); d.drawFrom = k;   // as the worker: the frames on the way are not drawn
+    if (k < cur || (k === cur ? last.quiet : cur >= 0 && !d.canReach(k)) || (snaps[s] && d.start[s] > cur)) { d.restore(snaps[s]); it = d.frames(d.script(s), d.start[s]); cur = d.start[s] - 1; }
     while (cur < k && step());
     return hash(last.frame, 320 * last.rows, last.dac);
   }
@@ -61,5 +64,20 @@ if (process.env.SEEK !== '0') {
   let bad = 0;
   for (const k of T) { const t = performance.now(), ok = seek(k) === H[k]; bad += !ok; console.log(`${ok ? 'ok  ' : 'FAIL'} seek to frame ${k} (scene ${d.sceneOf(k)}) ${(performance.now() - t).toFixed(0)} ms`); }
   console.log(bad ? bad + ' seeks differ' : `all ${T.length} seeks exact`); fails += bad;
+  // part 3
+  if (process.env.UNDRAWN !== '0') {
+    const q = new Demo(xm, files, FPS), took = []; let t1 = performance.now(), t2 = t1, n = 0; q.drawFrom = Infinity;
+    q.onScene = i => { if (i) took.push(Math.round(performance.now() - t2)); snaps[i] = q.snapshot(); t2 = performance.now(); };
+    for (const { quiet } of q.frames()) n += quiet;
+    console.log(`undrawn run: ${n} of ${H.length} frames not drawn, ${((performance.now() - t1) / 1000).toFixed(1)} s (ms per scene: ${took.join(' ')})`);
+    const ALONE = new Set([1, 2, 3, 5, 8, 12, 14]), res = [];
+    for (let s = 0; s < q.start.length; s++) {
+      q.drawFrom = Infinity; q.onScene = null; q.restore(snaps[s]); let k = q.start[s], bad = 0, first = -1; const end = q.start[s + 1] ?? H.length, keep = new Uint8Array(q.E.frameMem.length);
+      const it = q.frames(q.script(s), k); q.drawFrom = 0;
+      for (; k < end; k++) { if (ALONE.has(s) && k > q.start[s] && k <= end - Demo.DRAWN) q.E.frameMem.set(keep); const v = it.next().value; if (k === q.start[s]) keep.set(q.E.frameMem); if (hash(v.frame, 320 * v.rows, v.dac) !== H[k]) { bad++; if (first < 0) first = k; } }
+      res.push(bad); if (bad) console.log(`FAIL scene ${s} from the undrawn run's state: ${bad} of ${end - q.start[s]} frames differ, first ${first}`); fails += bad;
+    }
+    console.log(`all ${H.length} frames drawn again from the undrawn run's scene starts: ${res.reduce((a, b) => a + b)} differing`);
+  }
 }
 process.exitCode = fails ? 1 : 0;

@@ -23,13 +23,15 @@ export class Dune {
       if (E.pos < 0xbc0) {
         const dt = E.poll();
         this.t = f32(dt * 0.03 + this.t);
-        waveGrid(E, this.V, this.t, ROWS);
-        blendGrid(this.V, f32(0.5), 0, 0, 256, 256, ROWS);
-        gridMap(E.tex(0), E.back, FB, this.V, ROWS - 1, COLS);
+        if (!E.quiet) {
+          waveGrid(E, this.V, this.t, ROWS);
+          blendGrid(this.V, f32(0.5), 0, 0, 256, 256, ROWS);
+          gridMap(E.tex(0), E.back, FB, this.V, ROWS - 1, COLS);
+        }
         const beat = trunc(E.pos / 16);
         if (beat !== this.lastBeat) { this.lastBeat = beat; E.fadeFromInverse(30); E.invert = 1 - E.invert; }
         const s = f32(this.t * 3);
-        zoomBlur(E.back, FB, f32(noise(E, 0x86, s) * 50 + 160), f32(noise(E, 0x48, s) * 50 + 100), f32(0.85), f32(-0.025));
+        if (!E.quiet) zoomBlur(E.back, FB, f32(noise(E, 0x86, s) * 50 + 160), f32(noise(E, 0x48, s) * 50 + 100), f32(0.85), f32(-0.025));
         E.present(E.back, FB, 200); return true;
       }
       this.phase = 1; E.invert = 0; E.back.fill(0, FB, FB + 64000);

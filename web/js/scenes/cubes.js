@@ -13,6 +13,9 @@ CALLBACKS.stripes = E => stripes(E, null, 0, 0x1e, 6, -4);
 
 export class Cubes {
   static entry = 0x2f420;
+  // sparkle() works on the previous picture, halved, and the zoom blur feeds it back: the last traces of a difference go slowly
+  static warm = 256;
+  cold(E) { E.tex(5).fill(0); }
   constructor(E) {
     E.fadeFromWhite(0);
     Object.assign(E.fade, { cur: 1, target: f32(0.99900001287460327), step: 0 }); E.fade.force++;   // target 0x3f7fbe77
@@ -36,7 +39,6 @@ export class Cubes {
       return true;
     }
     if (this.exit || !(E.pos < 0xb80)) return this.leave(E);
-    back.fill(0, FB, FB + 64000); back2.fill(0, FB, FB + 64000);
     if (this.row < E.pos >> 4) { E.fade.cur = 1; E.invert = E.invert ? 0 : 1; E.fade.step = f32(0.033333335071802139); this.row = E.pos >> 4; }   // 0x3d088889
     const dt = E.poll();
     this.time = f32(dt * 0.0071 + this.time);
@@ -45,6 +47,9 @@ export class Cubes {
     if (this.time > this.path.n) this.time = this.path.n;
     pathCamera(this.path, this.time, E.cam);
     const M = this.M;
+    const out = E.mem, o5 = 5 * 0x10000;
+    if (E.quiet) { stripes(E, this.shade, 0, 0x22, 2, -3); for (let i = 0; i < 2 + 24; i++) E.rand(); E.present(out, o5, 200); return true; }   // the draws of rowShade() and sparkle()
+    back.fill(0, FB, FB + 64000); back2.fill(0, FB, FB + 64000);
     animateCubeField(E, M, this.angle); projectCubeField(E, M); drawCubeField(E, M);
     // three planes: the frame, blurred once, blurred twice; mixed by the depth plane
     blur13(back, FB + 0xfa00, back, FB, DIV21);
@@ -53,7 +58,6 @@ export class Cubes {
     stripes(E, this.shade, 0, 0x22, 2, -3);
     rowShade(back, FB, this.shade, 0, E.rand(), E.tex(7), E.K.tables.rnd4);
     // buffer 5 of the arena (the blur samples past its edges read the neighbouring buffers, as in the original)
-    const out = E.mem, o5 = 5 * 0x10000;
     sparkle(E, out, o5, back, FB, E.rand(), E.K.tables.noise, SAT127);
     out.fill(0, o5, o5 + 0x500); out.fill(0, o5 + 0xf500, o5 + 0xfa00);
     const cy = f32(noise(E, 0x48, this.time) * 50 + 100), cx = f32(noise(E, 0x86, this.time) * 50 + 160);

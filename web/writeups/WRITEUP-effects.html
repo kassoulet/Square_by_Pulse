@@ -130,10 +130,9 @@ add, 0x1ca49 remove). A scene's poll (0x1ca79(0) / 0x1cab2) runs the
 type-0 callbacks once per tick elapsed since the last poll and returns
 that count (dt), so animations advance by elapsed time, not by frame.
 The song position is <code>order * 64 + row</code> of the XM module, and
-every scene loops until it passes the scene's end row. In the port, as
-in the emulator runs it was checked against, each flip is followed by
-two ticks (30 frames per second). Frame k is therefore shown at k/30
-s.</p>
+every scene loops until it passes the scene's end row. In the port each flip is followed by one tick
+(60 frames per second), so frame k is shown at k/60 s. The
+emulator runs it was checked against have two ticks per flip, and the port can be run that way offline.</p>
 <p><strong>Palette.</strong> Every scene works on two palettes: palA
 (the scene's) and palB (the one it fades from). The callback 0x260d5
 moves a crossfade weight toward its target by a step each tick, then
