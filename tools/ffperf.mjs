@@ -10,7 +10,9 @@ let server = null, url = process.argv[2];
 if (!url) { server = http.createServer((q, r) => { const f = path.join(WEB, decodeURIComponent(q.url.split('?')[0])); if (!f.startsWith(WEB) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); r.end(); return; }
   r.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });
   await new Promise(r => server.listen(0, '127.0.0.1', r)); url = `http://127.0.0.1:${server.address().port}/index.html`; }
-const port = 9800 + Math.floor(Math.random() * 90), prof = fs.mkdtempSync(path.join(os.homedir(), 'snap/firefox/common/ffprof-'));
+// a debug port nobody uses: a browser left behind by another test would answer on a port picked blindly
+const freePort = () => new Promise(r => { const s = http.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+const port = await freePort(), prof = fs.mkdtempSync(path.join(os.homedir(), 'snap/firefox/common/ffprof-'));
 fs.writeFileSync(path.join(prof, 'user.js'), 'user_pref("media.volume_scale", "0.0");\nuser_pref("media.autoplay.default", 0);\nuser_pref("media.autoplay.blocking_policy", 0);\nuser_pref("browser.shell.checkDefaultBrowser", false);\n');
 const ff = spawn('firefox', ['--headless', '--no-remote', '--profile', prof, `--remote-debugging-port=${port}`, '--width=1100', '--height=900'], { stdio: 'ignore' });
 const sleep = ms => new Promise(r => setTimeout(r, ms)); let ws, id = 0; const pend = new Map();
