@@ -43,6 +43,7 @@ export class Canyon {
     this.cam3 = new Float32Array(3 * nv);     // camera coordinates (+0x18), screen x, y (+0x30)
     this.sx = new Int32Array(nv); this.sy = new Int32Array(nv);
     this.fbp = 0;                              // read position in canyon.fbp
+    this.fbpStream = E.file('canyon.fbp');     // unpacked once: doing it at every advance took 11 ms, a dropped picture each time
     // the pictures: z1..z3 (256 colours, then their palettes are overwritten) and s, rep, repsh, every byte | 0x80, run-length coded
     const pic = (name, ncol) => { const d = E.tex(2); E.loadRaw(name, d, 320, 200, ncol, 0, 0); for (let i = 0; i < 0xfa00; i++) d[i] |= 0x80; return enc(d); };
     this.rleZ = ['z1.raw', 'z2.raw', 'z3.raw'].map(n => pic(n, 256));
@@ -79,7 +80,7 @@ export class Canyon {
 
   // canyon.fbp: (skip count, toggle count) pairs of 16-bit words over the face list; a toggled face changes its vertices' use counts
   advanceFaces(E) {
-    const f = E.file('canyon.fbp'), nf = this.M.nf, F = this.M.faces, R = this.vref, V = this.fvis;
+    const f = this.fbpStream, nf = this.M.nf, F = this.M.faces, R = this.vref, V = this.fvis;
     const u16 = () => { const v = f[this.fbp] | f[this.fbp + 1] << 8; this.fbp += 2; return v; };
     for (let k = 0; k < nf;) {
       k += u16(); let n = u16(), i = k; k += n;
