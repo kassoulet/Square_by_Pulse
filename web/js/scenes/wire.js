@@ -15,6 +15,7 @@ export class Wire {
   static entry = 0x2edbd;
   // from row 0x3bf the plane under the frame holds a picture whose last two columns the blur of the next frame reads (blur13 leaves them)
   static warm = 2;
+  static warmNext = 0;                       // the scenes after it use nothing of its pictures
   constructor(E) {
     E.fadeFromWhite(0);
     Object.assign(E.fade, { cur: 1, target: f32(0.99900001287460327), step: 0 }); E.fade.force++;

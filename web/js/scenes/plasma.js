@@ -66,17 +66,20 @@ export class Plasma {
     const mem = E.mem, back = E.back, lut = 8 * SEG, tbl = this.tbl;
     if (this.phase !== 0) {
       // the plasma: plasma.raw (buffer 1) through a sliding, halving remap into buffer 0, mapped through the warped grid
-      const off = trunc(this.p * 15.2 + -256);
-      for (let i = 0; i < 256; i++) { let v = off + i; if (v < 0) v = 0; if (v > 255) v = 255; tbl[i] = v >> 1; }
-      const t0 = E.tex(0); for (let i = 0; i < 0x10000; i++) t0[i] = tbl[mem[PIC + i]];
-      waveGrid(E, this.grid, f32(this.a * 0.053), 31);
-      gridMap(t0, back, FB, this.grid, 30, COLS, 320, 4);
+      if (!E.quiet) {
+        const off = trunc(this.p * 15.2 + -256);
+        for (let i = 0; i < 256; i++) { let v = off + i; if (v < 0) v = 0; if (v > 255) v = 255; tbl[i] = v >> 1; }
+        const t0 = E.tex(0); for (let i = 0; i < 0x10000; i++) t0[i] = tbl[mem[PIC + i]];
+        waveGrid(E, this.grid, f32(this.a * 0.053), 31);
+        gridMap(t0, back, FB, this.grid, 30, COLS, 320, 4);
+      }
       if (E.pos >= 0x80) this.phase = 2;
     } else {
       // the portrait coming into focus: blur radius e = 120 exp(-0.11 s^2) - 2, s = 6 - 0.002151 q^1.5
       let s = f32(6 - sqrt(this.q) * this.q * 0.002151); if (0 > s) s = 0;
       const ed = exp(-s * s * 0.11) * 120 + -2; let e = f32(ed); if (ed < 0.5) e = 0;
-      if (0 < e) {
+      if (E.quiet) ;   // the picture is made anew every frame
+      else if (0 < e) {
         const e2 = f32(e * 2);
         satBlur(back, FB, this.sat, trunc(e + 1.5), trunc(1 + e2), trunc(e), trunc(e2), trunc(256 - e * 7), 480, 0);
         for (let i = FB; i < FB + 0x25800; i++) back[i] |= 0x80;
@@ -101,7 +104,7 @@ export class Plasma {
     }
     // rows 176..303: title.gst colour table [frame pixel][tbl[(glow >> 1) - logo]]
     const T6 = E.tex(6), O = FB + 0xdc00;
-    for (let i = 0; i < 0xa000; i++) back[O + i] = T6[(back[O + i] << 8) + tbl[(Q[G + i] >> 1) - mem[SQ + i] + 0x100]];
+    if (!E.quiet) for (let i = 0; i < 0xa000; i++) back[O + i] = T6[(back[O + i] << 8) + tbl[(Q[G + i] >> 1) - mem[SQ + i] + 0x100]];
     E.present(back, FB, 480);
     const dt = E.poll();
     this.a = f32(this.a + dt * 0.22);
@@ -128,7 +131,7 @@ export class Plasma {
     // 480 rows: glow row y/2 plus a 2-bit dither (rnd4 at a random offset per row) selects a row of the multiply table for the portrait
     const rnd4 = E.K.tables.rnd4;
     for (let y = 0, o = FB, p = PIC; y < 480; y++) {
-      const g = G + (y >> 1) * 320, d = E.rand() & 0x1ff;
+      const g = G + (y >> 1) * 320, d = E.rand() & 0x1ff; if (E.quiet) continue;
       for (let x = 0; x < 320; x++) back[o++] = mem[lut + (((rnd4[d + x] * 4 + cur[g + x]) << 8) + mem[p++])];
     }
     // the glow plane: 4-neighbour average, times 125/128 (multiply table row 125), into the other plane; then they swap
@@ -136,9 +139,10 @@ export class Plasma {
     this.glow.reverse();
     // 0x31c33: crossfade with the portrait, k/128 of it (k = 100 flicker + b): T[k][pic] + T[128-k][frame], 8-bit, top bit flipped;
     // it runs over 960 rows (the portrait side reads on into buffers 4-5), as the original's loop count says
+    // (undrawn frames too do the rows below the picture, each fed by its own last value: wire's blur reads there)
     let k = trunc(E.flicker * 100 + this.b); if (k > 0x80) k = 0x80; if (k < 0) k = 0;
     const kp = k << 8, kb = (0x80 - k) << 8;
-    for (let i = 0; i < 0x4b000; i++) back[FB + i] = ((mem[lut + kp + mem[PIC + i]] + mem[lut + kb + back[FB + i]]) & 255) ^ 0x80;
+    for (let i = E.quiet ? 0x25800 : 0; i < 0x4b000; i++) back[FB + i] = ((mem[lut + kp + mem[PIC + i]] + mem[lut + kb + back[FB + i]]) & 255) ^ 0x80;
     E.present(back, FB, 480);
     return true;
   }

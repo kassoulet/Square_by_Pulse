@@ -18,6 +18,7 @@ export class Greets {
   static entry = 0x28f64;
   // half of every picture goes into the next one
   static warm = 64;
+  static warmNext = 0;                       // the scenes after it use nothing of its pictures
   cold(E) { if (this.phase === 0) E.back.fill(0, FB, FB + 128000); }
   constructor(E) {
     const baby = E.file('baby.raw');

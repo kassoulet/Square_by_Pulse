@@ -50,11 +50,13 @@ export class Demo {
   // that. The last DRAWN frames of a scene are always drawn (the next scene can find their pixels in the shared buffers). A scene whose
   // pictures feed the next ones says how many frames that memory lasts (static warm): it starts from empty planes (cold()) at a multiple of
   // GRID frames, at least that many before k. That the pictures are then the same is checked for every such starting point (tools/warmtest.mjs).
+  // If k lies in a later scene, only what the scene leaves behind counts, which may need fewer (static warmNext, default warm; tools/seektest.mjs
+  // part 3 draws every later picture from there).
   static DRAWN = 4;
   static GRID = 32;
   quietUntil(k) {
-    const i = this.sceneAt, a = this.start[i], t = Math.min(k, (this.start[i + 1] ?? Infinity) - Demo.DRAWN), w = Demo.SCENES[i][1].warm;
-    return w ? a + Math.floor((t - w - a) / Demo.GRID) * Demo.GRID : t;
+    const i = this.sceneAt, a = this.start[i], b = this.start[i + 1] ?? Infinity, t = Math.min(k, b - Demo.DRAWN), C = Demo.SCENES[i][1], w = k >= b ? C.warmNext ?? C.warm : C.warm;
+    return w === 0 ? t : w ? a + Math.floor((t - w - a) / Demo.GRID) * Demo.GRID : t;
   }
   // can the run go on from here to frame k, or did it leave out drawings k needs (then: back to the scene's start)
   canReach(k) { return this.E.quiet ? this.at <= this.quietUntil(k) : this.warmFrom < 0 || k >= this.warmFrom + Demo.SCENES[this.sceneAt][1].warm; }
@@ -76,12 +78,14 @@ export class Demo {
       this.scene = E.scene = null;
     }
   }
-  // yields {k, s, frame, rows, dac, quiet} (quiet: frame was not drawn) for the frames k0, k0+1, ... of the given script (default: the whole demo)
+  // is the frame just computed not the demo's picture: not drawn, or drawn while the planes are still filling
+  unfinished() { return this.E.quiet || this.warmFrom >= 0 && this.at < this.warmFrom + Demo.SCENES[this.sceneAt][1].warm; }
+  // yields {k, s, frame, rows, dac, quiet} (quiet: unfinished()) for the frames k0, k0+1, ... of the given script (default: the whole demo)
   // The script ends when the last scene returns: people (0x390ab) stops once the song position drops back to <= 8, i.e. when the module
   // has looped to its start (engine.js songPos); main then removes the palette callback, stops the music and goes back to text mode.
   *frames(script = this.script(), k0 = 0) {
     let k = this.at = k0; const E = this.E;
-    for (const s of script) { yield { k, s, frame: E.screen, rows: E.rows, dac: E.palShown, quiet: E.quiet }; this.at = ++k; }
+    for (const s of script) { yield { k, s, frame: E.screen, rows: E.rows, dac: E.palShown, quiet: this.unfinished() }; this.at = ++k; }
   }
   // Seek snapshot: the engine's whole state (Engine.save: every field but the constant data), taken between two scenes, when no
   // scene object is alive

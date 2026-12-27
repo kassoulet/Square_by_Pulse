@@ -79,29 +79,39 @@ let cp,ac,playing=false,started=false;const clock=new PlayClock(),cur=()=>Math.m
 async function init(){if(started)return;started=true;const {ChiptuneJsPlayer}=await import('./vendor/chiptune3.js');ac=new AudioContext();cp=new ChiptuneJsPlayer({context:ac,repeatCount:0});cp.gain.connect(ac.destination);await new Promise(r=>cp.onInitialized(r));cp.play(music);cp.pause();clock.attach(ac,cp);await clock.wake();playing=true;clock.start();}
 let ready=false,music=null;
 async function pp(){if(!ready||!music)return;if(!started){await init();}else if(playing){playing=false;clock.stop();clock.seek(cur());}else{playing=true;clock.start();}$('pp').textContent=playing?'Pause':'Play';}
-function seek(t){t=Math.max(0,Math.min(dur-.01,t));clock.seek(t);draw(t);}
+function seek(t){t=Math.max(0,Math.min(dur-.01,t));clock.seek(t);due(Math.floor(t*FPS),true);}
 $('pp').onclick=pp;$('b5').onclick=()=>seek(cur()-5);$('f5').onclick=()=>seek(cur()+5);$('seek').oninput=e=>seek(+e.target.value);
 addEventListener('keydown',e=>{if(e.key==='p'||e.key===' '){e.preventDefault();pp();}if(e.key==='ArrowLeft')seek(cur()-5);if(e.key==='ArrowRight')seek(cur()+5);});
-let shown=-1,asked=-1,busy=null,ms=0,img=null;
+// The worker sends every picture ahead of its time; they wait here (some 25 of them) until the refresh they are due at.
+let shown=-1,asked=-1,busy=null,ms=0,img=null;const coming=new Map();let jumps=0;   // jumps: tells the pictures made since the last jump from older ones still on their way
 const rgb=new Uint8ClampedArray(1024).fill(255),rgb32=new Uint32Array(rgb.buffer);   // the 6-bit DAC palette as 256 canvas pixels
 const w=new Worker('js/worker.js',{type:'module'});
-w.onmessage=e=>{const m=e.data;if(m.ready){ready=true;$('pp').textContent='Play';window.demoReady=true;}
- else if(m.fr){const R=m.rows;if(c.canvas.height!==R)c.canvas.height=R;if(!img||img.height!==R)img=c.createImageData(320,R);const f=m.fr,p=m.pal,px=new Uint32Array(img.data.buffer);
-  for(let i=0;i<256;i++){rgb[4*i]=p[3*i]*255/63;rgb[4*i+1]=p[3*i+1]*255/63;rgb[4*i+2]=p[3*i+2]*255/63;}
-  for(let i=0;i<320*R;i++)px[i]=rgb32[f[i]];c.putImageData(img,0,0);shown=m.k;ms=m.ms;busy=null;}
+w.onmessage=e=>{const m=e.data;if(m.ready){ready=true;$('pp').textContent='Play';window.demoReady=true;startScout();}
+ else if(m.fr){if(m.jumps===jumps){coming.set(m.k,m);ms=m.ms;busy=null;}}
  else if(m.busy!==undefined)busy=m;else if(m.done){lastFrame=m.last;dur=Math.min(xm.length,(lastFrame+1)/FPS);$('seek').max=Math.floor(dur);}};
+function paint(m){const R=m.rows;if(c.canvas.height!==R)c.canvas.height=R;if(!img||img.height!==R)img=c.createImageData(320,R);const f=m.fr,p=m.pal,px=new Uint32Array(img.data.buffer);
+  for(let i=0;i<256;i++){rgb[4*i]=p[3*i]*255/63;rgb[4*i+1]=p[3*i+1]*255/63;rgb[4*i+2]=p[3*i+2]*255/63;}
+  for(let i=0;i<320*R;i++)px[i]=rgb32[f[i]];c.putImageData(img,0,0);shown=m.k;}
 w.onerror=e=>console.error('port worker',e);
 // the scout: a second worker that runs the demo ahead once and passes on the engine state at every scene start, so later jumps are short
-let scout=null;const startScout=()=>{if(scout||!ready)return;scout=new Worker('js/worker.js?scout',{type:'module'});scout.onmessage=e=>w.postMessage(e.data);};
-const draw=(t,k=Math.floor(t*FPS))=>{k=Math.max(0,Math.min(lastFrame,k));if(k!==asked){asked=k;w.postMessage({k});startScout();}};
+let scout=null;const startScout=()=>{if(scout)return;scout=new Worker('js/worker.js?scout',{type:'module'});scout.onmessage=e=>w.postMessage(e.data);};
+// picture k is due now. jump: from anywhere, else the next ones of a run the worker is already making
+function due(k,jump){k=Math.max(0,Math.min(lastFrame,k));if(k===asked&&(!jump||shown===k))return;
+ if(jump&&coming.has(k))jump=false;asked=k;if(jump){coming.clear();jumps++;}w.postMessage({k,jumps});}
+// shows the picture due, or the newest one before it if the worker is late, and drops those whose time is over
+function show(){let m=coming.get(asked);
+ if(!m)for(const x of coming.values())if(x.k<asked&&x.k>=asked-30&&(shown>asked||x.k>shown)&&(!m||x.k>m.k))m=x;
+ if(m&&m.k!==shown)paint(m);
+ for(const k of coming.keys())if(k<=Math.min(shown,asked)||k<asked-30||k>asked+40)coming.delete(k);}
 $('pp').textContent='Loading...';fetch('assets/music/SQUADEMO.XM').then(r=>r.arrayBuffer()).then(b=>{music=b;});
 // While playing, the clock is read at the browser's refresh time (steady, unlike the moment this function gets to run), and a new picture is due
 // as soon as the clock is within a quarter of it: on a 60 Hz screen that is one per refresh. Rounding down alone gave the same picture twice and
 // then skipped one whenever the refresh fell close to a picture's start.
 (function loop(at){
  if(playing&&at!==undefined){const t=Math.min(dur,clock.atRefresh(at)),x=t*FPS;
-  if(x>=asked-.25&&x<asked+.75);else draw(t,x>=asked+.75&&x<asked+2.25?asked+1:Math.floor(x));}
- else if(started||asked>=0)draw(cur());
+  if(x>=asked+.75)due(x<asked+2.25?asked+1:Math.floor(x));}
+ else if(started||asked>=0){const k=Math.floor(cur()*FPS);if(k>asked)due(k);}   // paused: a picture taken early stays; jumps ask for theirs themselves
+ if(asked>=0)show();
  requestAnimationFrame(loop);})();
 setInterval(()=>{$('seek').value=cur();$('tm').textContent=fmt(cur())+' / '+fmt(dur);$('rc').textContent=shown<0?'':'real-time port: frame '+shown+(ms?', '+ms.toFixed(1)+' ms/frame in the worker':'')+(busy?' - seeking: computing frame '+busy.busy+' of '+busy.goal:shown!==asked?' (computing)':'');},250);
 {const q=new URLSearchParams(location.search).get('t');if(q!==null)seek(+q||0);}

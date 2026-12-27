@@ -27,10 +27,12 @@ for (let i = 0; i < 120 && !(await ev('!!window.demoReady')); i++) await sleep(2
 // jump: resolves with the ms from the seek to the wanted picture on the canvas
 const jump = t => ev(`new Promise(r=>{const t0=performance.now(),k=window.wantFrame(${t});window.seekTo(${t});(function f(){window.shown()===k?r(performance.now()-t0):requestAnimationFrame(f)})()})`);
 const toggle = () => ev("document.getElementById('pp').click()");
-// FIRST=250,120: only the first jump of a freshly loaded page to each of these times (nothing computed yet, no scout run to profit from)
+// FIRST=250,120: only the first jump of a freshly loaded page to each of these times (nothing computed yet); WAIT=5000: that
+// many ms after the page was ready, the scout having run ahead
 for (const t of (process.env.FIRST || '').split(',').filter(Boolean)) {
   await send('browsingContext.navigate', { context: ctx, url: url, wait: 'complete' }); for (let i = 0; i < 120 && !(await ev('!!window.demoReady')); i++) await sleep(50);
-  const l = os.loadavg()[0]; console.log(`first jump of a fresh page, to ${t} s: ${(await jump(+t) / 1000).toFixed(2)} s (load ${l.toFixed(1)})`); }
+  await sleep(+(process.env.WAIT || 0));
+  const l = os.loadavg()[0]; console.log(`first jump of a fresh page${process.env.WAIT ? ', ' + process.env.WAIT + ' ms after it was ready' : ''}, to ${t} s: ${(await jump(+t) / 1000).toFixed(2)} s (load ${l.toFixed(1)})`); }
 const quit = async () => { await send('session.end'); ws.close(); ff.kill(); await sleep(500); fs.rmSync(prof, { recursive: true, force: true }); server && server.close(); process.exit(0); };
 if (process.env.FIRST) await quit();
 const st = Demo.SCENES.map(s => s[0]), end = await ev('window.lastFrame()') + 1; let started = false;

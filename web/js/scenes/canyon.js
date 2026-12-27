@@ -29,6 +29,7 @@ export class Canyon {
   static entry = 0x243a9;
   // the frame is not cleared: where the cave has a gap, the pixels of earlier frames stay
   static warm = 64;
+  static warmNext = 0;                       // the scenes after it use nothing of its pictures
   cold(E) { E.back.fill(0, FB, FB + 0x12c00); }
   constructor(E) {
     Object.assign(E.fade, { cur: 1, step: fromBits(0x358637bd), target: 0, force: 1 });

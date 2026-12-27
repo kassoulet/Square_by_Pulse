@@ -15,6 +15,7 @@ export class Cubes {
   static entry = 0x2f420;
   // sparkle() works on the previous picture, halved, and the zoom blur feeds it back: the last traces of a difference go slowly
   static warm = 256;
+  static warmNext = 0;                       // the scenes after it use nothing of its pictures
   cold(E) { E.tex(5).fill(0); }
   constructor(E) {
     E.fadeFromWhite(0);
