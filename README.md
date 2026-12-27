@@ -109,14 +109,14 @@ libopenmpt goes to the next row when it is sent to a time, so after a jump the m
 
 | music minus picture, ms (Firefox, 48 kHz, 2026-12-27) | before | now |
 |---|---|---|
-| played from the start | -163.9 | -0.0 |
-| after 9 jumps | -2.7 to +79.0 | -0.2 to +1.5 |
-| after a pause | +32.1 | +2.7 |
-| after 20 s of playing | +13.8 | -0.0 |
+| played from the start | -163.9 | +3.1 |
+| after 9 jumps | -2.7 to +79.0 | +1.4 to +2.9 |
+| after a pause | +32.1 | +3.0 |
+| after 20 s of playing | +13.8 | +2.7 |
 
 Measured with `node tools/musictest.mjs` (headless, muted): the samples the player really puts out are recorded in the page, found again in an uninterrupted rendering of the module, and compared with the picture's time at every refresh; one run each. It fails on the old player (`WEB=DIR` serves another copy). The pictures at the 9 jump times are the same as before (`--pictures`). Not checked: the delay of the sound card and the screen, 44.1 kHz, Chrome, the sound by ear.
 
-The time is the one the page asks its worker a picture for; the picture arrives a moment later (not measured here), as before. For the run on the old player, `window.playTime` was added to the copy. New pictures per second in Firefox at 60 refreshes per second: 55.8 before, 50.4 now.
+The time is the one the page asks its worker a picture for; the picture arrives a moment later (not measured here), as before. For the run on the old player, `window.playTime` was added to the copy. New pictures per second in Firefox at 60 refreshes per second: 55.8 before, 55.0 now.
 
 ## Not exact / not checked
 - Frame 7891, the last one: drawn after the song position loops (modelled from `main`); the harness keeps the last row, so it has no reference.

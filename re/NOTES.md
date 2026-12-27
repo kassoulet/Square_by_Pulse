@@ -350,6 +350,6 @@ Goal: item 3 of the brief, in start-time order, each via rc_gold.py capture + `t
 - Browser tests: the debug port was a random one of 90 and twice hit a headless Firefox left behind by some earlier test (both on 2026-12-26, live URL): the script connected to it, got no session and stopped. `fftest.mjs` and `ffperf.mjs` now ask the system for a free port.
 
 ## Music where the picture is (2026-12-27)
-- Before: module sent with set_position_seconds (lands on the next row), nothing corrected it. Old/new, music minus picture in ms: start -163.9 / -0.0, 9 jumps -2.7 to +79.0 / -0.2 to +1.5, after a pause +32.1 / +2.7, after 20 s +13.8 / -0.0 (`node tools/musictest.mjs`).
+- Before: module sent with set_position_seconds (lands on the next row), nothing corrected it. Old/new, music minus picture in ms: start -163.9 / +3.1, 9 jumps -2.7 to +79.0 / +1.4 to +2.9, after a pause +32.1 / +3.0, after 20 s +13.8 / +2.7 (`node tools/musictest.mjs`).
 - Now `web/js/playclock.js`: the audio clock smoothed (Firefox moves it in 10.7/21.3 ms steps; the first readings are averaged, a new context's clock is waited for), module placed by `setPosAt {pos, at}`, placed again if it is ever more than 30 ms off.
 - In an uninterrupted render the module's rows stay within one 2.7 ms block of libopenmpt's row table, so there is no drift to correct.
