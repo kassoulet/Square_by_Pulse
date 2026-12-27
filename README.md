@@ -103,6 +103,21 @@ The halving times are computed from the factors in the code; the flight figures 
 
 Checked with `node tools/ratecheck.mjs`: the port's whole chained run against the offline recompile run at one tick per flip (chained too: every scene call gets the engine state the recompile's previous call left; the flight constant halved in its memory in the same way), pixels and palette: 15782 pictures, 0 differing, in all 15 scene calls (2026-12-26). The same tool at two ticks per flip (`FPS=30`): 7892 pictures, 0 differing. There is no emulator run of the original EXE at 60. Late pictures are computed as far as later ones need them but skipped, so the picture stays with the music; if the machine cannot keep up at all, the newest picture there is gets shown, late.
 
+## Music and picture
+
+libopenmpt goes to the next row when it is sent to a time, so after a jump the music was ahead of the picture by up to a row, and nothing corrected it. Now the picture's time comes from the audio clock without its steps (`web/js/playclock.js`), and the module starts at the picture's time to the sample (`setPosAt`, added to `web/vendor/chiptune3.worklet.js`).
+
+| music minus picture, ms (Firefox, 48 kHz, 2026-12-27) | before | now |
+|---|---|---|
+| played from the start | -163.9 | -0.0 |
+| after 9 jumps | -2.7 to +79.0 | -0.2 to +1.5 |
+| after a pause | +32.1 | +2.7 |
+| after 20 s of playing | +13.8 | -0.0 |
+
+Measured with `node tools/musictest.mjs` (headless, muted): the samples the player really puts out are recorded in the page, found again in an uninterrupted rendering of the module, and compared with the picture's time at every refresh; one run each. It fails on the old player (`WEB=DIR` serves another copy). The pictures at the 9 jump times are the same as before (`--pictures`). Not checked: the delay of the sound card and the screen, 44.1 kHz, Chrome, the sound by ear.
+
+The time is the one the page asks its worker a picture for; the picture arrives a moment later (not measured here), as before. For the run on the old player, `window.playTime` was added to the copy. New pictures per second in Firefox at 60 refreshes per second: 55.8 before, 50.4 now.
+
 ## Not exact / not checked
 - Frame 7891, the last one: drawn after the song position loops (modelled from `main`); the harness keeps the last row, so it has no reference.
 - The key-press abort path of `main` (a key jumps to the last scene with the music at position 0x30) is not ported.
