@@ -361,3 +361,9 @@ Goal: item 3 of the brief, in start-time order, each via rc_gold.py capture + `t
 - The scout starts when the player is ready, not at the first Play or jump.
 - Negative result: starting planet's glow cold 32 pictures before the wanted one gave 741 wrong pictures of 1196; not kept, not investigated.
 - Checks on this version: hash of all 15782 pictures (pixels + DAC) before and after: equal; `seektest.mjs`: 15/15 seeks, all 15782 pictures drawn again from the undrawn run's scene starts 0 differing; `warmtest.mjs` (run while planet still had its rejected change, the other scenes as committed): 6119 pictures, 0 differing; `fftest.mjs` and `musictest.mjs` all passed. Not repeated: `ratecheck.mjs` and `reg.sh` (the drawn pictures are the same by hash).
+
+## Session 38 (2026-12-27): the row table against libopenmpt, the missing patterns at the end
+- `xm_times.json` (own walker, also fed to the emulator) against a rendering by libopenmpt: same 3291 rows, drift up to +49.1 ms (order 41 row 33), only from libopenmpt's whole-sample ticks (floor(48000 * 2.5 / BPM); BPM 160 and 122). A model with that rule fits to 0.59 ms.
+- Orders 52-55 = pattern 54, the file has 53 patterns. MIDAS `loadxm.c` in the program: 0x40520-0x40561 numPatts = max(order) + 1; 0x4066c-0x40719 for a pattern the file does not have: data size 0, rows 0x40. The player code (0x3eeca-0x3ef24) only skips 0xfffe and restarts at 0xffff. So the walker's "64 empty rows"
+  is what the original does; libopenmpt skips the orders and ends at 238.95 s. Rendered with two empty patterns added: level in the last 24 s about the same as before (rms 330 to 1050 of 32768 per 0.25 s), long looped notes.
+- Player: `web/js/xmfill.js`, `web/js/songtime.js`; test `tools/rowtest.mjs`. `seektest.mjs` again 15/15, 15782 pictures, 0 differing.

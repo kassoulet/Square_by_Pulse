@@ -137,6 +137,13 @@ libopenmpt goes to the next row when it is sent to a time, so after a jump the m
 
 Measured with `node tools/musictest.mjs` (headless, muted): the samples the player really puts out are recorded in the page, found again in an uninterrupted rendering of the module, and compared with the picture's time at every refresh; one run each. It fails on the old player (`WEB=DIR` serves another copy). The pictures at the 9 jump times are the same as before (`--pictures`). Not checked: the delay of the sound card and the screen, 44.1 kHz, Chrome, the sound by ear.
 
+**Two faults corrected on 2026-12-27.**
+
+* **The music stopped 24 s before the demo's end.** The song's last four orders name pattern 54, but `SQUADEMO.XM` only holds patterns 0 to 52, because FastTracker 2 does not save empty ones. The demo's MIDAS makes 64 empty rows for a missing pattern (loader, 0x4055b and 0x40708), and the notes still sounding go on under the last scene until 263 s. libopenmpt leaves such orders out, so the player was silent from 238.95 s on. The page now adds the empty patterns to its copy of the file (`web/js/xmfill.js`); the file itself is unchanged.
+* **The picture fell behind the music, up to 49 ms from 190 s on.** The row table has exact tempos, libopenmpt rounds a tick down to whole samples. The picture's time is now converted row by row (`web/js/songtime.js`), and the AudioContext is made with 48 kHz, because the rounding depends on the rate.
+
+`node tools/rowtest.mjs` plays the module with the page's libopenmpt: 3547 of 3547 rows of the table in the same order, 0.59 ms apart at most, sound to 263.05 s; without the two corrections 256 rows are missing and the rest is up to 49.1 ms off. The table itself was right, so the pictures and the reference run are unchanged. `tools/musictest.mjs` on this version: 0.7 to 4.9 ms after 10 jumps, one of them at 250.4 s. Whether the original's own mixer rounds its ticks was not looked at.
+
 The time is the one the page asks its worker a picture for; since the change of session 37 (later the same day) the worker has it ready ahead and it is shown at that refresh. `tools/musictest.mjs` on that version: start +2.1 ms, 9 jumps +1.5 to +4.4, after a pause +1.8, after 20 s +3.3, all checks passed. For the run on the old player, `window.playTime` was added to the copy. New pictures per second in Firefox at 60 refreshes per second: 55.8 before, 55.0 now.
 
 ## Not exact / not checked
