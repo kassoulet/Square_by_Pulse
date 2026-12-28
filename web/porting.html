@@ -15,7 +15,7 @@
 <div class="row"><span class="box"><b>objdump listing</b></span><span class="arr">&rarr; x86js.py &rarr;</span><span class="box"><b>recompiled scenes</b> oracle, offline</span><span class="arr">&rarr; unit cases, per-scene goldens &rarr;</span><span class="box"><b>readable port</b> js/scenes/</span></div>
 <div class="row"><span class="box"><b>port, chained from frame 0</b></span><span class="arr">&harr; byte diff &harr;</span><span class="box"><b>boot-to-end run</b> of the original</span><span class="arr">&rarr; 0 differing on frames 0..7890</span></div>
 </div>
-<p>The long-form log of every step, dead ends included, is <a href="https://github.com/kassoulet/Square_by_Pulse/blob/main/re/NOTES.md"><code>re/NOTES.md</code></a> (33 sessions); the <a href="writeups/WRITEUP-effects.html">effects</a> and <a href="writeups/WRITEUP-asm.html">asm</a> write-ups explain the scenes and the code.</p>
+<p>The long-form log of every step, dead ends included, is <a href="https://github.com/kassoulet/Square_by_Pulse/blob/main/re/NOTES.md"><code>re/NOTES.md</code></a>; the <a href="writeups/WRITEUP-effects.html">effects</a> and <a href="writeups/WRITEUP-asm.html">asm</a> write-ups explain the scenes and the code.</p>
 
 <h2>1. Unpacking and running the original</h2>
 <p><code>SQUARE.EXE</code> is an MZ stub with the PMODE/W 1.22 extender, which decompresses the 32-bit Watcom program. The stub itself is run under <a href="https://www.unicorn-engine.org/">Unicorn</a> until the program's entry, and the 64 MB of memory are dumped (<code>re/unpack_pmodew.py</code>, <code>re/unpack_clean.py</code>). That image then runs under Unicorn with stubs for DOS, DPMI, the VGA ports and the MIDAS sound system set to "no sound" (<code>re/emucore.py</code>, <code>re/harness.py</code>). Time is virtual: before every page flip the harness calls the MIDAS 60 Hz timer callback twice (30 frames per second), and the song position the demo asks for is looked up in a timing table of the XM module. Every flipped buffer and every write to the VGA palette ports is recorded (<code>re/rc_gold.py</code>).</p>
@@ -51,7 +51,7 @@
 <tr><td>per-scene goldens (each scene from its entry state)</td><td>14 scene calls 0 differing; brain's first call not compared (its capture has the stack shift)</td></tr>
 <tr><td>unit oracle</td><td>127 cases, 0 differing</td></tr>
 <tr><td>headless Firefox (<code>tools/fftest.mjs</code>)</td><td>all checks pass: pages and links, no recompile shipped, 4:3, play, pause, 7 seeks with 0 differing canvas bytes against the node port, no console errors</td></tr>
-<tr><td>speed, node</td><td>about 3 ms per frame on average over the whole run, 0.4 to 6 ms per scene (a frame may take 33 ms); browser: a few ms per frame in the worker at the start</td></tr>
+<tr><td>speed, node</td><td>about 3 ms per frame on average over the whole run, 0.4 to 6 ms per scene (a picture may take 16.7 ms); browser: a few ms per frame in the worker at the start</td></tr>
 </table>
 
 <h2>What is not checked</h2>
