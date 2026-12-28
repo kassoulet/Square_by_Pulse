@@ -37,6 +37,7 @@ export const SAT255 = new Uint8Array(512); for (let i = 0; i < 512; i++) SAT255[
 export const W = 320;               // every frame buffer is 320 bytes wide
 export const FB = 0xa00;            // frame buffers start with 8 guard rows
 const SEG = 0x10000;
+const NOT_SAVED = ['K', 'scene', 'leadIn', 'skipped'];
 const BACK2 = 0x4c408;               // offset of back2 from back in the frame memory
 
 // tick callbacks (the registry of 0x1c9c5): name -> function(E); scene modules add their own (e.g. scenes/cubes.js 'stripes').  Type 1 = run by the timer interrupt, type 0 = run by the scene's poll, once per elapsed tick
@@ -99,8 +100,14 @@ export class Engine {
     // true: the frame being computed will not be shown (demo.js drawFrom). Scenes then skip the drawing nothing later depends on, but keep
     // every state change, every rand() draw and every plane that feeds the next frame
     this.quiet = false;
+    // on the way to a later scene (demo.js sets it): how many more frames of this one stay undrawn; and has skip() left anything out
+    this.leadIn = 0; this.skipped = false;
     this.scene = null;
   }
+  // May the present frame leave out a glow plane that is fed back from frame to frame? Only when the picture wanted lies in a later scene, and not in
+  // the last n frames before the drawn end of this one: from there on the plane is run again, from empty, for what the scene leaves behind. That this is the
+  // same to the byte is checked (tools/skiptest.mjs). Pictures of this scene need the whole history of the plane: a jump to one starts again (demo.js canReach).
+  skip(n) { if (this.leadIn <= n) return false; return this.skipped = true; }
   get back() { return this.frameMem; }                      // back, and (past its 0x4c400 bytes) the heap header and back2
   get back2() { return this.frameMem.subarray(BACK2); }
   tex(k) { return this.mem.subarray(k * SEG, (k + 1) * SEG); }
@@ -165,7 +172,7 @@ export class Engine {
   }
 
   // checkpoint for seeking: every field except the constants (K)
-  save() { const o = {}; for (const k of Object.keys(this)) if (k !== 'K' && k !== 'scene') o[k] = structuredClone(this[k]); return o; }
+  save() { const o = {}; for (const k of Object.keys(this)) if (!NOT_SAVED.includes(k)) o[k] = structuredClone(this[k]); return o; }
   restore(o) { for (const k of Object.keys(o)) this[k] = structuredClone(o[k]); }
 }
 

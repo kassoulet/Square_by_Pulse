@@ -367,3 +367,11 @@ Goal: item 3 of the brief, in start-time order, each via rc_gold.py capture + `t
 - Orders 52-55 = pattern 54, the file has 53 patterns. MIDAS `loadxm.c` in the program: 0x40520-0x40561 numPatts = max(order) + 1; 0x4066c-0x40719 for a pattern the file does not have: data size 0, rows 0x40. The player code (0x3eeca-0x3ef24) only skips 0xfffe and restarts at 0xffff. So the walker's "64 empty rows"
   is what the original does; libopenmpt skips the orders and ends at 238.95 s. Rendered with two empty patterns added: level in the last 24 s about the same as before (rms 330 to 1050 of 32768 per 0.25 s), long looped notes.
 - Player: `web/js/xmfill.js`, `web/js/songtime.js`; test `tools/rowtest.mjs`. `seektest.mjs` again 15/15, 15782 pictures, 0 differing.
+
+## Session 39 (2026-12-28): first jumps again
+- Undrawn run to the last scene in node: 3.55 s, of it plasma 0.89, planet 0.66, LZW decoding 0.2-0.5. Now 1.66 s (plasma 0.14, planet 0.13).
+- `Engine.skip(n)`: a feedback plane is left out on the way to a LATER scene, and run again from empty for the last n undrawn frames before the scene's drawn end (planet's glow 48, the opening's logo 160; the opening's part 1 glow not at all, part 2 does not use it). `Demo.canReach`/`unfinished` know about it (`E.skipped`).
+- Negative result, and why session 37's try failed: a cold start is not enough for pictures of the same scene. Planet's glow (5/8 of itself per frame, rounded down, plus the sun) still differed after 248 frames in 1 of 55 jumps, the logo planes after 360: with a steady input the rounded loop has several fixed points, so a difference of one level can stay for good. For the scene's end it holds, checked on the state itself.
+- Rows 480-959 of the opening: each byte depends only on itself and the portrait, so the distinct pairs are carried on (`Plasma.below`).
+- Checks: `tools/skiptest.mjs 13` 15/15 states, 204 jumps (half redirected on the way) 0 differing; CRC of all 15782 pictures + DAC equal to the version before; `seektest.mjs` 15/15; `fftest.mjs`, `musictest.mjs --short` passed. `warmtest.mjs`, `ratecheck.mjs`, `reg.sh` not repeated.
+- Firefox, page just loaded (`FIRST=60,120,200,250 node tools/ffperf.mjs`), before / after: 1.19 / 0.40, 2.14 / 0.66, 2.69 / 1.20, 3.12 / 1.30 s (load 1.4-1.6 / 1.9-2.0).

@@ -21,6 +21,8 @@ const CENTRE = Float32Array.of(0, 0, 23);   // 0x12f440: the planet's centre (th
 
 export class Planet {
   static entry = 0x305f7;
+  // frames before the end that the sun's glow plane (5/8 of itself from frame to frame) is run for when only what the scene leaves behind counts
+  static GLOW = 48;
   constructor(E) {
     const mem = E.mem;
     // pulse.raw, halved, kept with its summed-area table
@@ -106,12 +108,15 @@ export class Planet {
       const qx = f32(cam[0] + f32(dx * k)), qy = f32(cam[1] + f32(dy * k)), qz = f32(cam[2] + f32(dz * k));
       this.sun = f32(qy * qy + qx * qx + qz * qz + -15.8404);
     }
+    const glow = !E.skip(Planet.GLOW);
+    if (!glow) this.glowEmpty = true;
+    else if (this.glowEmpty) { this.glowEmpty = false; mem.fill(0, 4 * SEG, 6 * SEG); }
     if (0 < this.sun) {
       if (asInt(this.sun) > 0x3f800000) this.sun = f32(1);
       const r = fist(sqrt(this.sun) * S.inv * 9 * 1.7), br = fist(this.sun * f32(256));
-      scaledSprite(mem, this.glowCur, S.x - r, S.y - r, S.x + r, S.y + r, E.tex(3), 0, 0x100, 0x100, br, SAT127);
+      if (glow) scaledSprite(mem, this.glowCur, S.x - r, S.y - r, S.x + r, S.y + r, E.tex(3), 0, 0x100, 0x100, br, SAT127);
     }
-    box5(mem, this.glowNext, mem, this.glowCur);
+    if (glow) box5(mem, this.glowNext, mem, this.glowCur);
     [this.glowCur, this.glowNext] = [this.glowNext, this.glowCur];
     // the plasma texture of the planet (buffer 1 through the warped grid into buffer 0)
     if (!E.quiet) { plasmaGrid(this.grid, this.W, f32(this.t * f32(15))); gridMap(E.tex(1), E.tex(0), 0, this.grid, 32, 32, 256); }

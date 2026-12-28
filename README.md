@@ -79,6 +79,10 @@ Jumps (`tools/fftest.mjs`, same order of jumps as the day before): to 2:00 2.6 s
 | before | 5.95 s | 8.12 s | 11.04 s | 18.10 s | 8-9 |
 | now | 2.21 s | 3.87 s | 5.30 s | 6.05 s | 10 |
 | now | 1.47 s | 2.64 s | 3.27 s | 3.76 s | 4.5 |
+| 2026-12-28, before | 1.19 s | 2.14 s | 2.69 s | 3.12 s | 1.4-1.6 |
+| 2026-12-28, now | 0.40 s | 0.66 s | 1.20 s | 1.30 s | 1.9-2.0 |
+
+The last step (2026-12-28): on the way to a later scene the glow planes of the opening and of planet are not computed, except in the last frames of the scene, and the rows below the opening's picture are carried on as the few hundred different values they hold; the file decoder is five times faster. In node the undrawn run to the last scene went from 3.5 s to 1.7 s. `node tools/skiptest.mjs`: the engine's state at all 15 scene starts is the same byte for byte with and without this. A jump to a later moment of the same scene still computes these planes, because they never quite forget.
 
 The loads differ, so the rows are not a clean comparison; the day before, at load 4.5-4.8, it was 4.8 s to 2:00 and 9.9 s to 4:10. All four runs were made on a busy machine. In node the whole undrawn run went from 8.8 s to 3.1 s. On a stretch where the worker cannot keep up, the newest picture it has is shown.
 

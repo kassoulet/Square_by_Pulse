@@ -59,17 +59,17 @@ export class Demo {
     return w === 0 ? t : w ? a + Math.floor((t - w - a) / Demo.GRID) * Demo.GRID : t;
   }
   // can the run go on from here to frame k, or did it leave out drawings k needs (then: back to the scene's start)
-  canReach(k) { return this.E.quiet ? this.at <= this.quietUntil(k) : this.warmFrom < 0 || k >= this.warmFrom + Demo.SCENES[this.sceneAt][1].warm; }
+  canReach(k) { if (this.E.skipped && k < this.start[this.sceneAt + 1]) return false; return this.E.quiet ? this.at <= this.quietUntil(k) : this.warmFrom < 0 || k >= this.warmFrom + Demo.SCENES[this.sceneAt][1].warm; }
   // runs the script from scene `from` on; onScene(i) is called as scene i begins (no scene object alive: the snapshot point)
   *script(from = 0) {
     const E = this.E;
     for (let i = from; i < Demo.SCENES.length; i++) {
       if (this.onScene) this.onScene(i);
       const S = this.scene = new Demo.SCENES[i][1](E); E.scene = S;
-      this.sceneAt = i; this.warmFrom = -1; E.quiet = false;
+      this.sceneAt = i; this.warmFrom = -1; E.quiet = false; E.skipped = false;
       for (;;) {
         // a frame nobody will see is computed without its drawing (Engine.quiet); see quietUntil()
-        const q = this.at < this.quietUntil(this.drawFrom);
+        const from = this.quietUntil(this.drawFrom), q = this.at < from; E.leadIn = q && this.drawFrom >= this.start[i + 1] ? from - this.at : 0;
         if (E.quiet && !q && S.constructor.warm) { if (S.cold) S.cold(E); this.warmFrom = this.at; }
         E.quiet = q; if (!S.step(E)) break; yield i;
         if (this.warmFrom >= 0 && this.at >= this.warmFrom + S.constructor.warm) this.warmFrom = -1;
@@ -78,8 +78,8 @@ export class Demo {
       this.scene = E.scene = null;
     }
   }
-  // is the frame just computed not the demo's picture: not drawn, or drawn while the planes are still filling
-  unfinished() { return this.E.quiet || this.warmFrom >= 0 && this.at < this.warmFrom + Demo.SCENES[this.sceneAt][1].warm; }
+  // is the frame just computed not the demo's picture: not drawn, or drawn without a glow plane's history, or drawn while the planes are still filling
+  unfinished() { return this.E.quiet || this.E.skipped || this.warmFrom >= 0 && this.at < this.warmFrom + Demo.SCENES[this.sceneAt][1].warm; }
   // yields {k, s, frame, rows, dac, quiet} (quiet: unfinished()) for the frames k0, k0+1, ... of the given script (default: the whole demo)
   // The script ends when the last scene returns: people (0x390ab) stops once the song position drops back to <= 8, i.e. when the module
   // has looped to its start (engine.js songPos); main then removes the palette callback, stops the music and goes back to text mode.
